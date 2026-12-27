@@ -8,6 +8,9 @@ Config.HuntDuration = 60
 Config.StartingScrap = 90
 Config.StartingTickets = 0
 Config.CrateCost = 3
+-- Set to the repeatable Gold Key developer product ID for this experience.
+Config.GoldKeyProduct = 0
+Config.GoldCrate = {"CopperPatina","OilSlick","VerdigrisSpark","HotMetalSpark"}
 Config.LobbySpawn = Vector3.new(0, 3.5, 39)
 
 Config.BuildSteps = {
@@ -56,6 +59,8 @@ Config.Parts = {
         {id="Rust", name="Hot Rust", note="A copper finish with a deep charcoal stripe.", crate=true, tint=Color3.fromRGB(194,103,65), stripe=Color3.fromRGB(63,52,66)},
         {id="Jelly", name="Jelly Punch", note="A punchy pink finish with a cyan stripe.", crate=true, tint=Color3.fromRGB(235,100,178), stripe=Color3.fromRGB(113,251,222)},
         {id="Aurora", name="Aurora", note="A rare turquoise paint with violet accents.", crate=true, tint=Color3.fromRGB(41,215,201), stripe=Color3.fromRGB(176,124,252)},
+        {id="CopperPatina",name="Copper Patina",note="Weathered copper and deep green trim.",premium=true,tint=Color3.fromRGB(183,112,71),stripe=Color3.fromRGB(69,135,117)},
+        {id="OilSlick",name="Oil Slick",note="Graphite enamel with ultraviolet pinstripes.",premium=true,tint=Color3.fromRGB(50,61,65),stripe=Color3.fromRGB(170,122,198)},
         {id="Foundry", name="Foundry Gold", note="The Foundry pass finish with a black stripe.", pass="Foundry", tint=Color3.fromRGB(252,196,79), stripe=Color3.fromRGB(30,34,45)},
         {id="Ember", name="Ember Chrome", note="The Ember pass finish with peach pinstripes.", pass="Ember", tint=Color3.fromRGB(244,83,73), stripe=Color3.fromRGB(255,204,149)},
     },
@@ -65,6 +70,8 @@ Config.Parts = {
         {id="Lime", name="Lime Spark", note="Lemon-lime sparks from your pipes.", crate=true, glow=Color3.fromRGB(188,247,83)},
         {id="Bubble", name="Bubblegum", note="Bubblegum-pink boost trail.", crate=true, glow=Color3.fromRGB(246,117,194)},
         {id="Comet", name="Blue Comet", note="Icy blue boost trail.", crate=true, glow=Color3.fromRGB(104,196,255)},
+        {id="VerdigrisSpark",name="Verdigris Sparks",note="Mint-green sparks from scavenged exhausts.",premium=true,glow=Color3.fromRGB(95,255,186)},
+        {id="HotMetalSpark",name="Hot Metal Sparks",note="Bright copper sparks as you boost.",premium=true,glow=Color3.fromRGB(255,111,49)},
         {id="Molten", name="Molten Trail", note="The Foundry pass boost trail.", pass="Foundry", glow=Color3.fromRGB(252,157,49)},
         {id="Flare", name="Ember Flare", note="The Ember pass boost trail.", pass="Ember", glow=Color3.fromRGB(255,106,111)},
     },

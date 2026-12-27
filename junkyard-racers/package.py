@@ -271,6 +271,67 @@ def scrap_pile(b, parent, at, seed, count=8):
     tire_stack(b,parent,add(at,(-3.7,0,2.25)),(110,91,66),3)
 
 
+def salvage_bale(b,parent,at,size,yaw,color):
+    width,height,depth=size
+    underside=tuple(max(0,c-32) for c in color)
+    metal=(117,111,88)
+    _,right,_,back=yaw_frame(at,yaw)
+    for i in range(3):
+        stagger=(.15 if i==1 else -.13)*width
+        layer=add(at,add(mul(right,stagger),(0,(i-1)*height*.285,0)))
+        b.block(parent,"Folded steel in bale",(width*(.9-i*.042),height*.41,depth*(.91+i*.035)),
+                layer,color if i%2 else underside,"CorrodedMetal",yaw=yaw+(.13 if i==1 else -.08))
+    for side in (-1,1):
+        offset=mul(right,side*width*.24)
+        b.block(parent,"Tensioned bale strap",(width*.067,.083,depth*1.045),add(at,add(offset,(0,height*.49,0))),
+                metal,"Metal",yaw=yaw)
+        for end in (-1,1):
+            lip=add(at,add(offset,mul(back,end*depth*.50)))
+            b.block(parent,"Vertical bale strap",(width*.065,height*.91,.078),lip,metal,"CorrodedMetal",yaw=yaw)
+
+
+def winch_rig(b,parent,at,yaw,scale=1):
+    root=b.folder(parent,"Retired cable winch")
+    _,right,_,back=yaw_frame(at,yaw)
+    iron=(104,69,47)
+    ochre=(179,119,45)
+    def p(x,y,z):
+        return add(at,add(mul(right,x*scale),add(mul(Y,y*scale),mul(back,z*scale))))
+    def block(label,size,x,y,z,color,material="CorrodedMetal"):
+        return b.block(root,label,mul(size,scale),p(x,y,z),color,material,yaw=yaw)
+    block("Winch skid rails",(5.8,.43,2.65),0,.25,0,iron)
+    for side in (-1,1):
+        block("Bearing upright",(.68,1.87,1.58),side*1.88,1.13,0,ochre)
+        for z in (-.76,.76):
+            bolt=p(side*2.34,.52,z)
+            b.cylinder(root,"Anchor bolt",.24*scale,.18*scale,bolt,(116,112,96),"Metal")
+    for x,diameter,depth,material,color in [(0,1.58,3.08,"CorrodedMetal",(76,66,58)),
+                                           (-1.63,2.41,.29,"Metal",iron),(1.63,2.41,.29,"Metal",iron)]:
+        center=p(x,1.49,0)
+        b.part(root,"Cable spool",(depth*scale,diameter*scale,diameter*scale),center,color,material,
+               shape=2,frame=(center,right,Y,back))
+    for i in range(-5,6):
+        center=p(i*.248,1.49,0)
+        b.part(root,"Coiled winch cable",(.13*scale,1.68*scale,1.68*scale),center,(108,102,88),"Metal",
+               shape=2,frame=(center,right,Y,back))
+    b.beam(root,"Loose cable tail",p(.1,1.4,1.0),p(1.08,.37,2.87),.08*scale,(91,88,73),"Metal")
+
+
+def prize_chest(b,parent,at,accent,premium=False):
+    base=(71,67,52) if not premium else (112,75,45)
+    band=(108,126,110) if not premium else (190,142,69)
+    x,y,z=at
+    chassis=b.folder(parent,"Gold reward chest" if premium else "Salvage reward chest")
+    b.block(chassis,"Chest body",(4.28,1.44,2.72),(x,y+.92,z),base,"CorrodedMetal",True)
+    b.block(chassis,"Beveled lid",(4.35,.41,2.79),(x,y+1.78,z),band,"DiamondPlate")
+    for side in (-1,1):
+        b.block(chassis,"Lid reinforcement",(.31,.16,2.82),(x+side*1.53,y+1.98,z),accent,"Metal")
+        for end in (-1,1):
+            b.block(chassis,"Staked corner armor",(.44,1.65,.15),(x+side*1.92,y+.98,z+end*1.39),band,"Metal")
+        b.block(chassis,"Chest skid",(.49,.31,2.58),(x+side*1.55,y+.22,z),(63,57,47),"Metal")
+    b.block(chassis,"Key latch",(.53,.58,.19),(x,y+1.41,z+1.45),accent,"Metal")
+    b.block(chassis,"Keyhole",(.085,.19,.039),(x,y+1.40,z+1.56),(38,34,29),"Metal")
+
 def wreck(b,parent,at,yaw,paint,scale=1):
     _,side,_,back=yaw_frame(at,yaw)
     def piece(name,size,x,y,z,color,material="Metal",angle=0):
@@ -324,7 +385,7 @@ def junk_heap(b,parent,at,scale,seed):
             face=facing(p,(math.cos(angle),rng.uniform(-.65,.65),math.sin(angle)))
             b.part(heap,"Twisted sheet metal",mul(size,scale),p,rng.choice(rust),"Metal",frame=face)
             if item%3==1:
-                b.block(heap,"Crushed scrap bale",mul((2.55,1.62,2.32),scale),p,rng.choice(rust),"Metal",yaw=angle)
+                salvage_bale(b,heap,p,mul((2.55,1.58,2.32),scale),angle,rng.choice(rust))
     for i,(dx,y,dz,yaw) in enumerate([(-5.9,2.0,3.8,.23),(3.1,4.2,1.5,1.1),(0,6.0,-1.1,-.39)]):
         wreck(b,heap,pos(dx,y,dz),yaw,rng.choice(rust),scale*.64)
     for i in range(8):
@@ -350,6 +411,12 @@ def junk_heap(b,parent,at,scale,seed):
             door=add(add(p,mul(forward,1.0*scale)),(0,.61*scale,0))
             b.part(heap,"Washer door",mul((.18,1.18,1.18),scale),door,(67,73,68),"Metal",shape=2,
                    frame=(door,forward,Y,unit(cross(forward,Y))))
+            rim_center=add(door,mul(forward,.099*scale))
+            face=(rim_center,forward,Y,unit(cross(forward,Y)))
+            b.part(heap,"Washer glass porthole",mul((.088,.84,.84),scale),rim_center,(73,87,80),"Glass",shape=2,frame=face)
+            control=add(door,(0,.86*scale,0))
+            b.block(heap,"Washer controls",mul((.15,.27,.96),scale),control,(137,125,102),"Metal",yaw=angle+math.pi/2)
+
     for dx,dz in ((-10,-2),(9,5),(8,-6)):
         p=pos(dx,1.3,dz)
         for j in range(4):
@@ -383,8 +450,12 @@ def ridge_heap(b,parent,at,scale,seed):
             p=add(at,((rng.random()-.5)*radius*2,level*2.65+1.4,(rng.random()-.5)*radius*2))
             p=add(at,mul(sub(p,at),scale))
             size=mul((rng.uniform(5,9)-level*.49,rng.uniform(1.65,3.7),rng.uniform(4,8)-level*.49),scale)
-            b.part(mound,"Stacked crushed scrap",size,p,colors[(item+level)%len(colors)],"Metal",
-                   frame=facing(p,(math.cos(turn),rng.uniform(-.45,.45),math.sin(turn))))
+            color=colors[(item+level)%len(colors)]
+            if item==0 and level in (1,3):
+                salvage_bale(b,mound,p,size,turn,color)
+            else:
+                b.part(mound,"Stacked crushed scrap",size,p,color,"Metal",
+                       frame=facing(p,(math.cos(turn),rng.uniform(-.45,.45),math.sin(turn))))
     wreck(b,mound,add(at,(0,scale*13.1,0)),rng.random()*math.tau,(118,89,68),scale*.55)
     tire_stack(b,mound,add(at,(6.2*scale,1.6,4.7*scale)),(113,93,69),3)
 
@@ -586,10 +657,12 @@ def pit_signs(b,bay,zone,x,z,side,index,course):
     label(display,"Circuit",course["name"].upper(),(.286,.11,.687,.39),cream)
     label(display,"Title","STEP INSIDE",(.301,.58,.657,.26),(255,214,129),19)
 
-    blade_x=x-side*20.4
-    blade_y=11.81
+    blade_x=x-side*21.3
+    blade_y=13.60
     blade=b.block(frontage,"Double-sided bay marker",(4.8,2.45,.32),(blade_x,blade_y,z),dark,"Metal")
-    b.beam(frontage,"Reclaimed blade bracket",(sign_x,blade_y+1.28,z),(blade_x,blade_y+1.28,z),.17,frame,"CorrodedMetal")
+    mast_x=sign_x+side*.78
+    b.beam(frontage,"Marker roof mast",(mast_x,8.34,z),(mast_x,blade_y+1.29,z),.25,frame,"CorrodedMetal")
+    b.beam(frontage,"Reclaimed blade bracket",(mast_x,blade_y+1.28,z),(blade_x,blade_y+1.28,z),.17,frame,"CorrodedMetal")
     for v in (-1.22,1.22):
         b.block(frontage,"Blade edging",(4.91,.15,.44),(blade_x,blade_y+v,z),frame,"CorrodedMetal")
     for name,normal in (("Lane front",5),("Lane back",2)):
@@ -711,7 +784,9 @@ def lobby(b,world,ws):
         b.block(salvage,"Lid",(3.52,.17,3.16),(x+dx,3.11,z+dz),old_gold,"Metal",yaw=yaw)
         for end in (-1,1):
             b.block(salvage,"Crate strap",(.25,2.75,3.07),(x+dx+end*1.14,1.63,z+dz),color_steel,"Metal",yaw=yaw)
-    b.sign(salvage,"Crate stencil",(x,7.85,z+5.91),11.8,3.13,"RACE CRATES","SPEND RACE TICKETS",math.pi,(143,240,198))
+    prize_chest(b,salvage,(x-3.7,.43,z+8.75),(126,189,165))
+    prize_chest(b,salvage,(x+3.7,.43,z+8.75),(246,180,84),True)
+    b.sign(salvage,"Crate stencil",(x,7.85,z+5.91),11.8,3.13,"SALVAGE EXCHANGE","SALVAGE KEYS   •   GOLD KEYS",math.pi,(143,240,198))
     b.block(stations,"Crates",(1,1,1),(x,2.2,z+6.8),old_gold,alpha=1)
 
     x,z=66,20
@@ -756,6 +831,8 @@ def lobby(b,world,ws):
     wreck(b,crane,(0,9.47,-59),.36,(147,76,51),.83)
     b.sign(crane,"Yard sign",(0,17.2,-71.4),16,4.2,"BOLT BAY","SCRAP & SALVAGE",math.pi,(249,210,142))
     scrapyard_shed(b,root)
+    winch_rig(b,root,(-25,.42,34),.44,.88)
+    winch_rig(b,root,(19,.36,-68),-.3,1.17)
     for i,(x,z,wide,deep,height) in enumerate([(-37,47,15,9,.434),(37,43,16,8,.434),(-22,20,8,8,.283),
                                                  (13,39,8,7,.283),(2,-59,11,9,.374),(-72,37,9,12,.284),(72,32,8,8,.284)]):
         grease_marks(b,root,(x,height,z),wide,deep,1534+i,i*.28)
@@ -1007,6 +1084,8 @@ def decorations(b,parent,layout):
         portion={"desert":.31,"rail":.52,"water":.22}[style]
         at,heading,right=layout.at(portion)
         service_gantry(b,mark,at,heading,right,spec["width"],style)
+        at,heading,_=layout.at(portion,(spec["width"]*.5+14.7)*(-1 if style=="water" else 1))
+        winch_rig(b,mark,add(at,(0,-3,0)),math.atan2(-heading[0],-heading[2]),1.35)
     for i in range(1,25):
         fraction=(i*.0417+.022)%1
         off=(-1 if i%2 else 1)*(spec["width"]/2+7.6)
@@ -1225,7 +1304,7 @@ def make_scripts(b):
 def main():
     parser=argparse.ArgumentParser(description="Build the Junkyard Racers Roblox Studio place.")
     parser.add_argument("--output",type=Path,default=Path.cwd()/"outputs",help="Directory for the generated place file")
-    parser.add_argument("--filename",default="Junkyard-Racers-Pit-Signs.rbxlx",help="Name of the generated Roblox place")
+    parser.add_argument("--filename",default="Junkyard-Racers-Salvage-Exchange.rbxlx",help="Name of the generated Roblox place")
     args=parser.parse_args()
     output_dir=args.output
     output_dir.mkdir(parents=True,exist_ok=True)

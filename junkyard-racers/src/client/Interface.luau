@@ -374,6 +374,7 @@ function UI:ShowResults(race)
         return
     end
     self.resultDetail.Text=(" +%s scrap  ·  +%s tickets %s"):format(fmt(reward.scrap),fmt(reward.tickets),reward.best and " ·  PERSONAL BEST" or "")
+    if (reward.salvageKeys or 0)>0 then self.resultDetail.Text=self.resultDetail.Text.."  ·  +1 Salvage Key" end
     local signature=race.id..":"..tostring(reward.scrap)
     if self.resultStamp==signature then return end
     self.resultStamp=signature
@@ -523,14 +524,14 @@ function UI:RenderGarage()
         title.Size=UDim2.new(1,-147,0,22)
         detail.Position=UDim2.fromOffset(55,28)
         detail.Size=UDim2.new(1,-150,0,40)
-        local caption=equipped and "EQUIPPED" or owned and "EQUIP" or part.crate and "CRATE" or part.pass and "SHOP" or fmt(part.cost).." SCRAP"
+        local caption=equipped and "EQUIPPED" or owned and "EQUIP" or part.crate and "CRATE" or part.premium and "GOLD CRATE" or part.pass and "SHOP" or fmt(part.cost).." SCRAP"
         local ok=owned or (part.cost and d.scrap>=part.cost)
         local item=button(row,"Part"..part.id,caption,UDim2.new(1,-88,0,18),UDim2.fromOffset(80,38),
             equipped and teal or ok and amber or slateLight,equipped and ink or ok and ink or paper)
         if not equipped then
             item.Activated:Connect(function()
                 if owned then self.action("Equip",self.slot,part.id)
-                elseif part.crate then self:Show("Crates")
+                elseif part.crate or part.premium then self.goldTab=part.premium;self:Show("Crates")
                 elseif part.pass then self:Show("Shop")
                 else self.action("Buy",self.slot,part.id) end
             end)
@@ -538,18 +539,72 @@ function UI:RenderGarage()
     end
 end
 
-function UI:RenderCrates()
+function UI:RenderGoldCrate()
     local d=self.data
-    local intro=self:Row("Crate",135,slateLight)
+    local intro=self:Row("GoldCrate",135,slateLight)
     picture(intro,"Crate",UDim2.fromOffset(7,5),UDim2.fromOffset(74,74),amber)
-    local title,description=self:Copy(intro,"Salvage crate","Finish races to earn tickets. Get one random cosmetic per crate.")
+    local title,description=self:Copy(intro,"Gold crate","One Gold Key unlocks one cosmetic you choose.")
     title.Position,title.Size=UDim2.fromOffset(82,7),UDim2.new(1,-91,0,22)
     description.Position,description.Size=UDim2.fromOffset(82,30),UDim2.new(1,-91,0,34)
-    local tickets=text(intro,("%d / %d RACE TICKETS"):format(d.tickets,Config.CrateCost),UDim2.fromOffset(82,63),UDim2.new(1,-91,0,20),13,true,teal)
-    tickets.TextTruncate=Enum.TextTruncate.AtEnd
-    local enabled=d.tickets>=Config.CrateCost
-    button(intro,"OpenCrate",enabled and "OPEN SALVAGE CRATE" or "EARN TICKETS IN A RACE",UDim2.fromOffset(8,89),UDim2.new(1,-16,0,37),enabled and amber or slate,enabled and ink or paper)
-        .Activated:Connect(function() if enabled then self.action("Crate") else self:Close();self:Notice("Walk into a race bay to earn tickets.") end end)
+    text(intro,("%d GOLD KEYS"):format(d.goldKeys),UDim2.fromOffset(82,63),UDim2.new(1,-91,0,20),13,true,amber)
+    local remaining=0
+    for _,id in ipairs(Config.GoldCrate) do if not d.owned[id] then remaining+=1 end end
+    local price=self.goldPrice
+    local canBuy=d.goldProduct>0 and price and d.goldKeys<remaining
+    local caption=remaining==0 and "COLLECTION COMPLETE" or d.goldKeys>=remaining and "KEYS READY"
+        or d.goldProduct==0 and "CHECKOUT UNAVAILABLE IN DEMO" or price and ("BUY GOLD KEY  ·  "..fmt(price).." ROBUX") or "PRICE UNAVAILABLE"
+    button(intro,"BuyGoldKey",caption,UDim2.fromOffset(8,88),UDim2.new(1,-16,0,37),canBuy and amber or slate,canBuy and ink or paper)
+        .Activated:Connect(function() if canBuy then self.action("BuyGoldKey") end end)
+    if d.goldProduct>0 and not self.goldPriceRequested then
+        self.goldPriceRequested=true
+        task.spawn(function()
+            local svc=game:GetService("MarketplaceService")
+            local ok,info=pcall(svc.GetProductInfoAsync,svc,d.goldProduct,Enum.InfoType.Product)
+            if ok and info and info.IsForSale and type(info.PriceInRobux)=="number" then
+                self.goldPrice=info.PriceInRobux
+                if self.page=="Crates" then self:Render(false) end
+            end
+        end)
+    end
+    for _,id in ipairs(Config.GoldCrate) do
+        local def=Config.ById[id]
+        local row=self:Row(id,66)
+        picture(row,def.slot,UDim2.fromOffset(6,4),UDim2.fromOffset(52,56),def.tint or def.glow)
+        local label=text(row,def.name,UDim2.fromOffset(60,3),UDim2.new(1,-160,1,-6),13,true,white)
+        label.TextWrapped=true
+        local enabled=d.goldKeys>0 and not d.owned[id]
+        button(row,"Redeem"..id,d.owned[id] and "OWNED" or "CHOOSE",UDim2.new(1,-89,0,14),UDim2.fromOffset(80,38),
+            enabled and amber or slateLight,enabled and ink or paper).Activated:Connect(function()
+                if enabled then self.action("OpenGoldCrate",id) end
+            end)
+    end
+end
+
+function UI:RenderCrates()
+    local tab=self:Row("CrateTiers",52)
+    for i,key in ipairs({"SALVAGE","GOLD"}) do
+        local isGold=i==2
+        local selected=(self.goldTab==true)==isGold
+        button(tab,key,key,UDim2.new((i-1)*.5,6,0,6),UDim2.new(.5,-12,0,40),
+            selected and amber or slateLight,selected and ink or paper).Activated:Connect(function()
+            self.goldTab=isGold
+            self:Render(true)
+        end)
+    end
+    if self.goldTab then self:RenderGoldCrate();return end
+    local d=self.data
+    local intro=self:Row("Crate",151,slateLight)
+    picture(intro,"Crate",UDim2.fromOffset(7,5),UDim2.fromOffset(74,74),amber)
+    local title,description=self:Copy(intro,"Salvage crate","Finish first to earn a Salvage Key. Each crate rolls one cosmetic.")
+    title.Position,title.Size=UDim2.fromOffset(82,7),UDim2.new(1,-91,0,22)
+    description.Position,description.Size=UDim2.fromOffset(82,30),UDim2.new(1,-91,0,39)
+    text(intro,("%d KEYS  ·  %d TICKETS"):format(d.salvageKeys,d.tickets),UDim2.fromOffset(82,72),UDim2.new(1,-91,0,21),13,true,teal)
+    local keyReady=d.salvageKeys>=1
+    local ticketsReady=d.tickets>=Config.CrateCost
+    button(intro,"SpendSalvageKey","USE 1 SALVAGE KEY",UDim2.fromOffset(8,104),UDim2.new(.5,-12,0,37),keyReady and amber or slate,keyReady and ink or paper)
+        .Activated:Connect(function() if keyReady then self.action("Crate","Key") end end)
+    button(intro,"SpendTickets","USE "..Config.CrateCost.." TICKETS",UDim2.new(.5,4,0,104),UDim2.new(.5,-12,0,37),ticketsReady and amber or slate,ticketsReady and ink or paper)
+        .Activated:Connect(function() if ticketsReady then self.action("Crate","Tickets") end end)
     local odds=self:Row("Crate odds",50)
     self:Copy(odds,"Every crate’s odds","Duplicates turn into scrap.")
     for _,prize in ipairs(Config.Crate) do
@@ -618,7 +673,9 @@ function UI:Signature()
         table.insert(s,tostring(d.scrap))
         for _,slot in ipairs(Config.Slots) do table.insert(s,d.equipped[slot]) end
         for _,item in ipairs(Config.Parts[self.slot]) do table.insert(s,tostring(d.owned[item.id])) end
-    elseif page=="Crates" then table.insert(s,tostring(d.tickets))
+    elseif page=="Crates" then
+        table.insert(s,table.concat({d.tickets,d.salvageKeys,d.goldKeys,d.goldProduct,tostring(self.goldPrice)},":"))
+        for _,id in ipairs(Config.GoldCrate) do table.insert(s,tostring(d.owned[id])) end
     elseif page=="Shop" then
         for _,key in ipairs(Config.ShopOrder) do table.insert(s,tostring(self.offers[key])..tostring(d.passes[key])) end
         table.insert(s,tostring(d.shop))

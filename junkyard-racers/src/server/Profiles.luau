@@ -19,6 +19,7 @@ local function clean(value)
     local writable={
         scrap=number(value.scrap,Config.StartingScrap,100000000),
         tickets=number(value.tickets,Config.StartingTickets,100000),
+        salvageKeys=number(value.salvageKeys,0,100000),
         races=number(value.races,0,1000000),
         wins=number(value.wins,0,1000000),
         crates=number(value.crates,0,1000000),
@@ -34,7 +35,7 @@ local function clean(value)
         writable.owned[Config.Starter[slot]]=true
         local chosen=type(value.equipped)=="table" and value.equipped[slot] or nil
         local def=type(chosen)=="string" and Config.ById[chosen] or nil
-        writable.equipped[slot]=def and def.slot==slot and (writable.owned[chosen] or def.pass) and chosen or Config.Starter[slot]
+        writable.equipped[slot]=def and def.slot==slot and (writable.owned[chosen] or def.pass or def.premium) and chosen or Config.Starter[slot]
     end
     if type(value.bests)=="table" then
         for _,id in ipairs(Config.TrackOrder) do
@@ -46,19 +47,28 @@ local function clean(value)
 end
 Profiles.Clean=clean
 
+local function goldData(value)
+    value=type(value)=="table" and value or {}
+    return {
+        keys=number(value.keys,0,1000000),
+        receipts=type(value.receipts)=="table" and table.clone(value.receipts) or {},
+        owned=type(value.owned)=="table" and table.clone(value.owned) or {},
+    }
+end
+
 function Profiles.Open(userId)
-    if not store then return {data=clean(),testing=true} end
+    if not store then return {data=clean(),gold=goldData(),testing=true} end
     local key="Racer_"..userId
     for attempt=1,5 do
         local ok,record=pcall(function()
             return store:UpdateAsync(key,function(current)
                 current=type(current)=="table" and current or {}
                 if current.session and current.session~=lock and (current.expires or 0)>os.time() then return nil end
-                return {data=clean(current.data),session=lock,expires=os.time()+LEASE}
+                return {data=clean(current.data),gold=current.gold,session=lock,expires=os.time()+LEASE}
             end)
         end)
         if ok and record and record.session==lock then
-            return {data=clean(record.data),key=key,available=true}
+            return {data=clean(record.data),gold=goldData(record.gold),key=key,available=true}
         end
         if attempt<5 then task.wait(1.2*attempt) end
     end
@@ -76,13 +86,54 @@ function Profiles.Save(profile,release)
     local ok,result=pcall(function()
         return store:UpdateAsync(profile.key,function(current)
             if type(current)~="table" or current.session~=lock then return nil end
-            return {data=copy,session=release and "" or lock,expires=release and 0 or os.time()+LEASE}
+            return {data=copy,gold=current.gold,session=release and "" or lock,expires=release and 0 or os.time()+LEASE}
         end)
     end)
     profile.available=ok and result~=nil
     if profile.available and release then profile.released=true end
     profile.writing=false
     return profile.available
+end
+
+local function updateGold(profile,transform)
+    if profile.testing then return transform(profile.gold) end
+    while profile.writing do task.wait(.08) end
+    if profile.closing or profile.released then return false end
+    profile.writing=true
+    local changed
+    local ok,result=pcall(function()
+        return store:UpdateAsync(profile.key,function(current)
+            if type(current)~="table" or current.session~=lock then return nil end
+            local gold=goldData(current.gold)
+            changed=transform(gold)
+            current.gold=gold
+            current.expires=os.time()+LEASE
+            return current
+        end)
+    end)
+    if ok and result then profile.gold=goldData(result.gold) end
+    profile.writing=false
+    return ok and result~=nil and changed==true
+end
+
+function Profiles.GrantGoldKey(profile,purchaseId)
+    if type(purchaseId)~="string" or purchaseId=="" then return false end
+    return updateGold(profile,function(gold)
+        if gold.receipts[purchaseId] then return true end
+        gold.receipts[purchaseId]=true
+        gold.keys+=1
+        return true
+    end)
+end
+
+function Profiles.RedeemGoldKey(profile,id)
+    if not table.find(Config.GoldCrate,id) then return false end
+    return updateGold(profile,function(gold)
+        if gold.keys<1 or gold.owned[id] then return false end
+        gold.keys-=1
+        gold.owned[id]=true
+        return true
+    end)
 end
 
 return Profiles

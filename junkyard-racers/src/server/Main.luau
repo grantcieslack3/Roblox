@@ -32,7 +32,7 @@ local function effective(driver)
     for _,slot in ipairs(Config.Slots) do
         local id=driver.profile.data.equipped[slot]
         local def=Config.ById[id]
-        chosen[slot]=def and (driver.profile.data.owned[id] or (def.pass and driver.entitled[def.pass])) and id or Config.Starter[slot]
+        chosen[slot]=def and (driver.profile.data.owned[id] or driver.profile.gold.owned[id] or (def.pass and driver.entitled[def.pass])) and id or Config.Starter[slot]
     end
     return chosen
 end
@@ -41,10 +41,14 @@ local function reward(player,record,rank,finished)
     local driver=active[player]
     if not driver or record.reward then return nil end
     local data=driver.profile.data
-    local earned,tickets,best=0,0,nil
+    local earned,tickets,best,keys=0,0,nil,0
     if finished then
         data.races+=1
-        if rank==1 then data.wins+=1 end
+        if rank==1 then
+            data.wins+=1
+            data.salvageKeys+=1
+            keys=1
+        end
         local lap
         for _,time in ipairs(record.splits) do if time>=3 and (not lap or time<lap) then lap=time end end
         if lap then
@@ -59,7 +63,7 @@ local function reward(player,record,rank,finished)
     end
     data.scrap+=earned
     data.tickets+=tickets
-    return {scrap=earned,tickets=tickets,best=best==true,splits=table.clone(record.splits),finish=finished}
+    return {scrap=earned,tickets=tickets,salvageKeys=keys,best=best==true,splits=table.clone(record.splits),finish=finished}
 end
 
 race=Race.new(activeModels,{
@@ -100,6 +104,7 @@ local function snapshot(player)
     if not driver then return {status=joining[player] and "Loading" or "Unavailable"} end
     local owned={}
     for id,flag in pairs(driver.profile.data.owned) do owned[id]=flag end
+    for id,flag in pairs(driver.profile.gold.owned) do owned[id]=flag end
     for _,id in ipairs(Config.ShopOrder) do
         if driver.entitled[id] then
             for _,slot in {"Paint","Trail"} do
@@ -109,7 +114,8 @@ local function snapshot(player)
     end
     local d=driver.profile.data
     return {
-        status="Ready",scrap=d.scrap,tickets=d.tickets,races=d.races,wins=d.wins,crates=d.crates,lastTrack=d.lastTrack,
+        status="Ready",scrap=d.scrap,tickets=d.tickets,salvageKeys=d.salvageKeys,goldKeys=driver.profile.gold.keys,
+        goldProduct=Profiles.Live and driver.profile.available and Config.GoldKeyProduct or 0,races=d.races,wins=d.wins,crates=d.crates,lastTrack=d.lastTrack,
         equipped=effective(driver),owned=owned,bests=table.clone(d.bests),passes=table.clone(driver.entitled),
         shop=Profiles.Live and driver.profile.available==true,
         bay=bays:Snapshot(player),race=race:Snapshot(player),result=driver.result,returning=race.returning[player]==true,
@@ -165,14 +171,18 @@ end
 local function equip(driver,slot,id)
     local def=Config.ById[id]
     local d=driver.profile.data
-    if not def or def.slot~=slot or (not d.owned[id] and not (def.pass and driver.entitled[def.pass])) then return "Unlock that part first." end
+    if not def or def.slot~=slot or (not d.owned[id] and not driver.profile.gold.owned[id] and not (def.pass and driver.entitled[def.pass])) then return "Unlock that part first." end
     d.equipped[slot]=id
     return def.name.." equipped."
 end
 
-local function openCrate(driver)
+local function openCrate(driver,useKey)
     local data=driver.profile.data
-    if data.tickets<Config.CrateCost then return nil,"Finish races to earn more race tickets." end
+    if useKey then
+        if data.salvageKeys<1 then return nil,"Finish first to earn a Salvage Key." end
+    elseif data.tickets<Config.CrateCost then
+        return nil,"Finish races to earn more race tickets."
+    end
     local roll=random:NextInteger(1,100)
     local cumulative,prize=0,nil
     for _,item in ipairs(Config.Crate) do
@@ -180,7 +190,7 @@ local function openCrate(driver)
         if roll<=cumulative then prize=item;break end
     end
     assert(prize,"Crate weights must total one hundred.")
-    data.tickets-=Config.CrateCost
+    if useKey then data.salvageKeys-=1 else data.tickets-=Config.CrateCost end
     data.crates+=1
     local duplicate=data.owned[prize.id]==true
     local converted=0
@@ -191,6 +201,44 @@ local function openCrate(driver)
         data.owned[prize.id]=true
     end
     return {id=prize.id,rarity=prize.rarity,duplicate=duplicate,scrap=converted}
+end
+
+local function buyGoldKey(player,driver)
+    local product=Config.GoldKeyProduct
+    if not Profiles.Live or not driver.profile.available or product<=0 then return "Gold Key checkout is unavailable in this place." end
+    local remaining=0
+    for _,id in ipairs(Config.GoldCrate) do
+        if not driver.profile.gold.owned[id] then remaining+=1 end
+    end
+    if driver.profile.gold.keys>=remaining then return "You have enough Gold Keys for the remaining rewards." end
+    if driver.goldPurchasePending then return "Your Gold Key checkout is pending." end
+    driver.goldPurchasePending=true
+    local ok=pcall(MarketplaceService.PromptProductPurchase,MarketplaceService,player,product)
+    if not ok then
+        driver.goldPurchasePending=nil
+        return "The Gold Key checkout could not open."
+    end
+end
+
+MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId,productId,purchased)
+    if productId==Config.GoldKeyProduct and not purchased then
+        local player=Players:GetPlayerByUserId(userId)
+        if player and active[player] then active[player].goldPurchasePending=nil end
+    end
+end)
+
+MarketplaceService.ProcessReceipt=function(receipt)
+    if not Profiles.Live or Config.GoldKeyProduct<=0 or receipt.ProductId~=Config.GoldKeyProduct then
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
+    local player=Players:GetPlayerByUserId(receipt.PlayerId)
+    local driver=player and active[player]
+    if not driver or not Profiles.GrantGoldKey(driver.profile,receipt.PurchaseId) then
+        return Enum.ProductPurchaseDecision.NotProcessedYet
+    end
+    driver.goldPurchasePending=nil
+    if send and player.Parent==Players then send(player,"Gold Key ready. Pick your reward at the crate station.") end
+    return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
 local function checkPass(player,key)
@@ -316,7 +364,15 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
     elseif verb=="Crate" then
         if now>=(driver.lastCrate or 0)+1.2 then
             driver.lastCrate=now
-            reveal,message=openCrate(driver)
+            reveal,message=openCrate(driver,a=="Key")
+        end
+    elseif verb=="BuyGoldKey" then
+        message=buyGoldKey(player,driver)
+    elseif verb=="OpenGoldCrate" and cleanString(a,25) and table.find(Config.GoldCrate,a) then
+        if Profiles.RedeemGoldKey(driver.profile,a) then
+            reveal={id=a,rarity="Gold",duplicate=false,scrap=0}
+        else
+            message="Choose an unowned reward and make sure you have a Gold Key."
         end
     elseif verb=="BuyPass" and cleanString(a,25) then
         message=passPurchase(player,driver,a)
