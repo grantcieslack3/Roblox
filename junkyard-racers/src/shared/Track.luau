@@ -37,6 +37,20 @@ function Track.Get(id)
         end
         route.shortcut=branch
     end
+    -- Index the visible rails once. Only nearby segments are needed each tick.
+    route.cells={}
+    for _,rail in ipairs(definition.rails) do
+        local x,z,u,v=table.unpack(rail)
+        local dx,dz=u-x,v-z
+        local span={x,z,dx,dz,1/(dx*dx+dz*dz)}
+        for i=math.floor((math.min(x,u)-4)/16),math.floor((math.max(x,u)+4)/16) do
+            for j=math.floor((math.min(z,v)-4)/16),math.floor((math.max(z,v)+4)/16) do
+                local key=i*4096+j
+                route.cells[key]=route.cells[key] or {}
+                table.insert(route.cells[key],span)
+            end
+        end
+    end
     ready[id]=route
     return route
 end

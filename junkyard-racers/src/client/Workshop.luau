@@ -2,6 +2,7 @@ local shared=game.ReplicatedStorage.Junkyard
 local Config=require(shared.Config)
 local Track=require(shared.Track)
 local Kart=require(shared.Kart)
+local Trail=require(script.Parent:WaitForChild("Trail"))
 local Workshop={}
 local display,signature,scene,serial,route
 local markers,lines={},{}
@@ -68,9 +69,7 @@ function Workshop.Apply(data)
             scene=Instance.new("Folder",workspace)
             scene.Name="My salvage route"
             for i,mod in ipairs(race.finds) do markers[i]=marker(mod) end
-            for i=1,32 do
-                lines[i]=prop(scene,"Guide",Vector3.new(.48,.10,3.4),CFrame.new(0,-100,0),mint)
-            end
+            lines=Trail.pool(scene,32,1.6)
         end
     end
     if id then
@@ -80,7 +79,7 @@ function Workshop.Apply(data)
     end
 end
 
--- Reuse a short dashed line along the road, including across the lap seam.
+-- Reuse moving arrows along the road, including across the lap seam.
 local nextDraw=0
 function Workshop.Draw(race,position,now)
     if not scene or now<nextDraw then return end
@@ -92,13 +91,11 @@ function Workshop.Draw(race,position,now)
         if markers[i] and d<gap then goal,gap=mod,d end
     end
     for i,line in ipairs(lines) do
-        local ahead=i*5
-        if not goal or ahead>gap then line.Transparency=1;continue end
+        local ahead=2+(i-1)*5+(now*12)%5
+        if not goal or ahead>gap then Trail.arrow(line,nil);continue end
         local lane=car.lateral+(goal.lane-car.lateral)*math.min(1,ahead/math.min(65,gap))
         local pos,dir=Track.At(route,car.s+ahead,lane)
-        line.CFrame=CFrame.lookAt(pos,pos+dir)*CFrame.new(0,.33,0)
-        line.Color=gap-ahead<14 and amber or mint
-        line.Transparency=(i-math.floor(now*8))%5==0 and .05 or .34
+        Trail.arrow(line,CFrame.lookAt(pos,pos+dir)*CFrame.new(0,.33,0),.13,(i-math.floor(now*12/5))%4==1,gap-ahead<14)
     end
 end
 return Workshop

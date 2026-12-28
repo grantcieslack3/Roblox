@@ -7,6 +7,8 @@ local SoundService=game:GetService("SoundService")
 local player=Players.LocalPlayer
 local storage=ReplicatedStorage:WaitForChild("Junkyard")
 local Config=require(storage:WaitForChild("Config"))
+require(script.Parent:WaitForChild("DigMotion"))
+local Trail=require(script.Parent:WaitForChild("Trail"))
 local Workshop=require(script.Parent:WaitForChild("Workshop"))
 local Interface=require(script.Parent:WaitForChild("Interface"))
 local action=storage:WaitForChild("Action")
@@ -109,19 +111,6 @@ local function visibility(session)
     end
 end
 
-poses.OnClientEvent:Connect(function(session,serverClock,batch)
-    if session~=riding then return end
-    for id,pose in pairs(batch) do
-        local history=frames[id]
-        if not history then history={};frames[id]=history end
-        local last=history[#history]
-        if last and last.clock>=serverClock then continue end
-        if last and last.reset~=pose[3] then table.clear(history) end
-        table.insert(history,{clock=serverClock,frame=pose[1],speed=pose[2],reset=pose[3]})
-        if #history>9 then table.remove(history,1) end
-    end
-end)
-
 local function drawPose(history,time)
     local last=history[#history]
     for i=2,#history do
@@ -137,6 +126,55 @@ local function drawPose(history,time)
     local advance=math.clamp(time-last.clock,0,.038)/(last.clock-previous.clock)
     return last.frame+(last.frame.Position-previous.frame.Position)*advance,last.speed
 end
+
+-- Measure transit time as packets arrive. Adjust playback rate instead of
+-- jumping backwards when jitter requires a deeper interpolation buffer.
+local function enqueue(history,stamp,pose,now)
+    local last=history[#history]
+    if last and stamp<=last.clock then return end
+    if last and (last.reset~=pose[3] or stamp-last.clock>.36) then
+        table.clear(history)
+        last=nil
+    end
+    local delay=math.clamp(now-stamp,0,.25)
+    local mean=history.delay or delay
+    history.jitter=(history.jitter or 0)*.87+math.abs(delay-mean)*.13
+    history.delay=mean+(delay-mean)*.12
+    local previous=history.cursor and last and history.cursor>last.clock and drawPose(history,history.cursor)
+    table.insert(history,{clock=stamp,frame=pose[1],speed=pose[2],reset=pose[3]})
+    if #history>12 then table.remove(history,1) end
+    if previous then
+        -- Ease out small extrapolation errors after a delayed packet.
+        local predicted=drawPose(history,history.cursor)
+        local offset=previous.Position-predicted.Position
+        if offset.Magnitude<5 then history.correction=(history.correction or Vector3.zero)+offset end
+    end
+end
+
+local function playback(history,now,dt)
+    local buffer=math.clamp(history.delay+.034+history.jitter*1.8,.052,.185)
+    local goal=now-buffer
+    local cursor=history.cursor or goal-dt
+    local advance=dt*math.clamp(1+6*(goal-cursor-dt),.89,1.11)
+    history.cursor=math.min(history[#history].clock+.038,math.max(history[1].clock,cursor+advance))
+    local frame,speed=drawPose(history,history.cursor)
+    if history.correction then
+        history.correction*=math.exp(-dt*13)
+        frame+=history.correction
+        if history.correction.Magnitude<.005 then history.correction=nil end
+    end
+    return frame,speed
+end
+
+poses.OnClientEvent:Connect(function(session,serverClock,batch)
+    if session~=riding then return end
+    local now=workspace:GetServerTimeNow()
+    for id,pose in pairs(batch) do
+        local history=frames[id]
+        if not history then history={};frames[id]=history end
+        enqueue(history,serverClock,pose,now)
+    end
+end)
 
 task.spawn(function()
     local scripts=player:WaitForChild("PlayerScripts")
@@ -243,7 +281,6 @@ local lastUpdate=os.clock()
 local function apply(packet,message,screen,reveal)
     if not packet then return end
     if packet.status~="Ready" and state.status=="Ready" then return end
-    if packet.status=="Ready" and state.status~="Ready" and not packet.trained and not packet.race and not packet.room then screen="Tour" end
     lastUpdate=os.clock()
     state=packet
     showGate(not state.race and state.bay and state.bay.index or 0)
@@ -362,6 +399,8 @@ end
 RunService:BindToRenderStep("JunkyardKarts",Enum.RenderPriority.Camera.Value-1,function(dt)
     local worldClock=workspace:GetServerTimeNow()
     ui:Frame(worldClock)
+    local char=player.Character
+    Trail.dig(state,char and char:FindFirstChild("HumanoidRootPart"),worldClock)
     local race=state.race
     if not race then return end
     if not model or not model.Parent or model:GetAttribute("SessionId")~=race.id then
@@ -378,7 +417,7 @@ RunService:BindToRenderStep("JunkyardKarts",Enum.RenderPriority.Camera.Value-1,f
         for _,kart in ipairs(match:GetChildren()) do
             local history=frames[kart.Name]
             if history and kart.PrimaryPart then
-                local frame,speed=drawPose(history,worldClock-.064)
+                local frame,speed=playback(history,worldClock,dt)
                 kart.PrimaryPart.CFrame=frame
                 if kart==model then targetFrame,targetSpeed=frame,speed end
             end
@@ -399,8 +438,10 @@ RunService:BindToRenderStep("JunkyardKarts",Enum.RenderPriority.Camera.Value-1,f
         localSpeed+=(speed-localSpeed)*(1-math.exp(-dt*9))
         local distance=10.8+localSpeed*.044
         local flat=Vector3.new(forward.X,0,forward.Z).Unit
-        local into=target+flat*(8.4+localSpeed*.033)+Vector3.new(0,1.39,0)
-        local behind=target-flat*distance+Vector3.new(0,5.85+localSpeed*.013,0)
+        local slope=math.clamp(forward.Y,-.19,.19)*.62
+        local chase=flat+Vector3.new(0,slope,0)
+        local into=target+chase*(8.4+localSpeed*.033)+Vector3.new(0,1.39,0)
+        local behind=target-chase*distance+Vector3.new(0,5.85+localSpeed*.013,0)
         cameraPos=cameraPos and cameraPos:Lerp(behind,1-math.exp(-dt*9)) or behind
         cameraFocus=cameraFocus and cameraFocus:Lerp(into,1-math.exp(-dt*13)) or into
         camera.CFrame=CFrame.lookAt(cameraPos,cameraFocus)
@@ -418,7 +459,8 @@ RunService:BindToRenderStep("JunkyardKarts",Enum.RenderPriority.Camera.Value-1,f
         local left=math.min(3,math.ceil(race.go-worldClock))
         if left>0 and left~=beeps then beeps=left;play("Ui",.125,.79+(3-left)*.12) end
     end
-    if race.state=="Running" and not race.finished and os.clock()-lastSend>=.032 then
+    local canDrive=race.state=="Running" or (race.state=="Grid" and worldClock>=race.go-.45)
+    if canDrive and not race.finished and os.clock()-lastSend>=.030 then
         lastSend=os.clock()
         local t,s,d,b=input()
         drive:FireServer(t,s,d,b)

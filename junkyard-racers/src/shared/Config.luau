@@ -31,6 +31,10 @@ end
 
 Config.TrackOrder = {"Dustbowl", "Neon", "Floodgate"}
 Config.Tracks = require(script.Parent.TracksData)
+function Config.NextCircuit(data)
+    local last=data.races>0 and table.find(Config.TrackOrder,data.lastTrack) or 0
+    return Config.TrackOrder[last%#Config.TrackOrder+1]
+end
 
 Config.Slots = {"Frame", "Engine", "Tires", "Paint", "Trail"}
 Config.Starter = {Frame="Lunchbox", Engine="Salvaged", Tires="RoadGrip", Paint="Apricot", Trail="None"}
@@ -65,27 +69,27 @@ Config.Parts = {
     },
     Paint = {
         {id="Apricot", name="Apricot", note="Burnt orange with a cream stripe.", cost=0, tint=Color3.fromRGB(250,143,68), stripe=Color3.fromRGB(255,229,173)},
-        {id="Mint", name="Mint Shift", note="Seafoam with a dark evergreen stripe.", cost=80, tint=Color3.fromRGB(59,201,172), stripe=Color3.fromRGB(20,81,82)},
-        {id="Sky", name="Blue Monday", note="Weathered sky blue with a white stripe.", cost=80, tint=Color3.fromRGB(111,169,250), stripe=Color3.fromRGB(235,241,255)},
-        {id="Grape", name="Grape Crush", note="A purple finish with a citrus stripe.", crate=true, tint=Color3.fromRGB(163,111,228), stripe=Color3.fromRGB(244,228,139)},
-        {id="Rust", name="Hot Rust", note="A copper finish with a deep charcoal stripe.", crate=true, tint=Color3.fromRGB(194,103,65), stripe=Color3.fromRGB(63,52,66)},
-        {id="Jelly", name="Jelly Punch", note="A punchy pink finish with a cyan stripe.", crate=true, tint=Color3.fromRGB(235,100,178), stripe=Color3.fromRGB(113,251,222)},
-        {id="Aurora", name="Aurora", note="A rare turquoise paint with violet accents.", crate=true, tint=Color3.fromRGB(41,215,201), stripe=Color3.fromRGB(176,124,252)},
-        {id="CopperPatina",name="Copper Patina",note="Weathered copper and deep green trim.",premium=true,tint=Color3.fromRGB(183,112,71),stripe=Color3.fromRGB(69,135,117)},
-        {id="OilSlick",name="Oil Slick",note="Graphite enamel with ultraviolet pinstripes.",premium=true,tint=Color3.fromRGB(50,61,65),stripe=Color3.fromRGB(170,122,198)},
-        {id="Foundry", name="Foundry Gold", note="The Foundry pass finish with a black stripe.", pass="Foundry", tint=Color3.fromRGB(252,196,79), stripe=Color3.fromRGB(30,34,45)},
-        {id="Ember", name="Ember Chrome", note="The Ember pass finish with peach pinstripes.", pass="Ember", tint=Color3.fromRGB(244,83,73), stripe=Color3.fromRGB(255,204,149)},
+        {id="Mint", name="Mint Shift", note="Mint + evergreen", cost=80, tint=Color3.fromRGB(59,201,172), stripe=Color3.fromRGB(20,81,82)},
+        {id="Sky", name="Blue Monday", note="Blue + white", cost=80, tint=Color3.fromRGB(111,169,250), stripe=Color3.fromRGB(235,241,255)},
+        {id="Grape", name="Grape Crush", note="Purple + citrus", crate=true, tint=Color3.fromRGB(163,111,228), stripe=Color3.fromRGB(244,228,139)},
+        {id="Rust", name="Hot Rust", note="Copper + charcoal", crate=true, tint=Color3.fromRGB(194,103,65), stripe=Color3.fromRGB(63,52,66)},
+        {id="Jelly", name="Jelly Punch", note="Pink + cyan", crate=true, tint=Color3.fromRGB(235,100,178), stripe=Color3.fromRGB(113,251,222)},
+        {id="Aurora", name="Aurora", note="Turquoise + violet", crate=true, tint=Color3.fromRGB(41,215,201), stripe=Color3.fromRGB(176,124,252)},
+        {id="CopperPatina",name="Copper Patina",note="Copper + green",premium=true,tint=Color3.fromRGB(183,112,71),stripe=Color3.fromRGB(69,135,117)},
+        {id="OilSlick",name="Oil Slick",note="Graphite + violet",premium=true,tint=Color3.fromRGB(50,61,65),stripe=Color3.fromRGB(170,122,198)},
+        {id="Foundry", name="Foundry Gold", note="Gold + black", pass="Foundry", tint=Color3.fromRGB(252,196,79), stripe=Color3.fromRGB(30,34,45)},
+        {id="Ember", name="Ember Chrome", note="Red + peach", pass="Ember", tint=Color3.fromRGB(244,83,73), stripe=Color3.fromRGB(255,204,149)},
     },
     Trail = {
         {id="None", name="No trail", note="Keep your exhaust clear.", cost=0},
-        {id="Steam", name="Steam Puff", note="Pale clouds when you hit boost.", cost=90, glow=Color3.fromRGB(213,237,249)},
-        {id="Lime", name="Lime Spark", note="Lemon-lime sparks from your pipes.", crate=true, glow=Color3.fromRGB(188,247,83)},
+        {id="Steam", name="Steam Puff", note="Pale boost clouds", cost=90, glow=Color3.fromRGB(213,237,249)},
+        {id="Lime", name="Lime Spark", note="Lime sparks", crate=true, glow=Color3.fromRGB(188,247,83)},
         {id="Bubble", name="Bubblegum", note="Bubblegum-pink boost trail.", crate=true, glow=Color3.fromRGB(246,117,194)},
         {id="Comet", name="Blue Comet", note="Icy blue boost trail.", crate=true, glow=Color3.fromRGB(104,196,255)},
-        {id="VerdigrisSpark",name="Verdigris Sparks",note="Mint-green sparks from scavenged exhausts.",premium=true,glow=Color3.fromRGB(95,255,186)},
-        {id="HotMetalSpark",name="Hot Metal Sparks",note="Bright copper sparks as you boost.",premium=true,glow=Color3.fromRGB(255,111,49)},
-        {id="Molten", name="Molten Trail", note="The Foundry pass boost trail.", pass="Foundry", glow=Color3.fromRGB(252,157,49)},
-        {id="Flare", name="Ember Flare", note="The Ember pass boost trail.", pass="Ember", glow=Color3.fromRGB(255,106,111)},
+        {id="VerdigrisSpark",name="Verdigris Sparks",note="Mint sparks",premium=true,glow=Color3.fromRGB(95,255,186)},
+        {id="HotMetalSpark",name="Hot Metal Sparks",note="Copper sparks",premium=true,glow=Color3.fromRGB(255,111,49)},
+        {id="Molten", name="Molten Trail", note="Molten gold trail", pass="Foundry", glow=Color3.fromRGB(252,157,49)},
+        {id="Flare", name="Ember Flare", note="Red flare trail", pass="Ember", glow=Color3.fromRGB(255,106,111)},
     },
 }
 
@@ -122,8 +126,8 @@ Config.Crate = {
 Config.ShopOrder = {"Foundry", "Ember"}
 Config.Shop = {
     TowDog={id=0}, Furnace={id=0},
-    Foundry={id=0, name="Foundry Finish", description="Foundry Gold paint and Molten Trail. Cosmetic. Permanent."},
-    Ember={id=0, name="Ember Finish", description="Ember Chrome paint and Ember Flare trail. Cosmetic. Permanent."},
+    Foundry={id=0, name="Foundry Finish", description="Foundry Gold + Molten Trail\nPermanent cosmetics"},
+    Ember={id=0, name="Ember Finish", description="Ember Chrome + Ember Flare\nPermanent cosmetics"},
 }
 
 Config.Audio = {
@@ -161,26 +165,27 @@ end
 
 Config.Grades={"Common","Uncommon","Rare","Epic","Legendary","Mythic","Secret"}
 Config.Salvage={"RoadGrip","Lunchbox","Rattle","MudLugs","RollCage","Steam","Overdrive","StreetRod"}
+Config.GridPace={.90,.89,.935,.85}
 Config.Rivals={
-    {"Mabel","Breaker Crew Chief","Dustbowl","RollCage","Mint",.69,35},
-    {"Axel","Scrap Junkie","Neon","StreetRod","Rust",.79,65},
-    {"Nia","Salvage Engineer","Floodgate","TowDog","Sky",.88,105},
+    {"Mabel","Breaker Crew Chief","Dustbowl","RollCage","Mint",.79,35},
+    {"Axel","Scrap Junkie","Neon","StreetRod","Rust",.87,65},
+    {"Nia","Salvage Engineer","Floodgate","TowDog","Sky",.92,105},
     {"Bruno","Scrap Titan","Dustbowl","Furnace","Foundry",.97,180},
 }
 -- key, display name, gold, scrap, suggested pass price, benefit
 Config.Stock={
-    {"Slot2","Second mount",650,7000,149,"Fit a second recovered part."},
-    {"Slot3","Third mount",1400,15000,299,"Fit a third part after buying the second mount."},
-    {"Steel","Rail steel shovel",80,800,0,"Dig in 2 seconds instead of 3."},
-    {"Auger","Power spade",320,3600,0,"Clear a pile in one second."},
-    {"Detector","Metal detector",2200,24000,499,"Read the part and rarity or see EMPTY before digging."},
-    {"Lift","Hydraulic lift",180,1950,0,"Raise your car and add a service bay."},
-    {"Signs","Neon & wall kit",240,2600,199,"Mint tube lighting, wall art and checkered flags."},
-    {"Plate","Personal plate",90,900,49,"Stamp your Roblox username on your rear bumper."},
-    {"Rack","Extra storage",260,2700,149,"Display a second saved build in your garage."},
-    {"Club","Salvage VIP",495,5200,299,"Gold trim and a VIP crest on your car."},
-    {"Fleet","Wrecker collection",750,8500,399,"Unlock Tow Dog and Furnace GT together."},
-    {"Deluxe","Foundry loft",950,10500,499,"A copper canopy, engine display and trophy gallery."},
+    {"Slot2","Second mount",650,7000,149,"Fit 2 parts"},
+    {"Slot3","Third mount",1400,15000,299,"Fit 3 parts • Needs slot 2"},
+    {"Steel","Rail steel shovel",80,800,0,"2s per pile"},
+    {"Auger","Power spade",320,3600,0,"1s per pile"},
+    {"Detector","Metal detector",2200,24000,499,"See loot + rarity or EMPTY"},
+    {"Lift","Hydraulic lift",180,1950,0,"Car lift + service bay"},
+    {"Signs","Neon & wall kit",240,2600,199,"Neon + art + flags"},
+    {"Plate","Personal plate",90,900,49,"Your name on the bumper"},
+    {"Rack","Extra storage",260,2700,149,"Save a second build"},
+    {"Club","Salvage VIP",495,5200,299,"Gold trim + VIP crest"},
+    {"Fleet","Wrecker collection",750,8500,399,"Tow Dog + Furnace GT"},
+    {"Deluxe","Foundry loft",950,10500,499,"Canopy + engine + trophies"},
 }
 -- Use distinct Roblox game pass IDs from this experience. Prices are set in Creator Dashboard.
 Config.PassIds={

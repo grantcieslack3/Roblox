@@ -4,7 +4,7 @@ local TerrainBuilder={}
 local RESOLUTION=4
 local BASE=-16
 local TOP=60
-local VERSION=2
+local VERSION=3
 local alphabet="0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_"
 local heights={}
 for i=1,#alphabet do heights[alphabet:byte(i)]=i-13 end

@@ -42,7 +42,7 @@ local function effective(driver)
     for _,slot in ipairs(Config.Slots) do
         local id=driver.profile.data.equipped[slot]
         local def=Config.ById[id]
-        chosen[slot]=def and (driver.profile.data.owned[id] or driver.profile.gold.owned[id] or (def.pass and benefits(driver)[def.pass])) and id or Config.Starter[slot]
+        chosen[slot]=def and (driver.profile.data.owned[id] or driver.profile.gold.owned[id] or (def.pass and perks[def.pass])) and id or Config.Starter[slot]
     end
     chosen.mounts={}
     for i,id in ipairs(data.mounts) do
@@ -58,10 +58,11 @@ local function reward(player,record,rank,finished)
     if not driver or record.reward then return nil end
     local data=driver.profile.data
     local earned,tickets,best,keys=0,0,nil,0
-    local gold=0
+    local gold,jobGold=0,0
     local session=record.session
     if finished then
         gold=session.arena and 5 or 15
+        local balance=data.goldCoins
         Yard.progress(data,"race")
         if rank==1 then
             Yard.progress(data,"win")
@@ -70,6 +71,7 @@ local function reward(player,record,rank,finished)
                 gold+=Config.Rivals[session.stage][7]
             end
         end
+        jobGold=data.goldCoins-balance
         data.goldCoins+=gold
         data.races+=1
         if rank==1 then
@@ -91,7 +93,7 @@ local function reward(player,record,rank,finished)
     end
     data.scrap+=earned
     data.tickets+=tickets
-    return {gold=gold,scrap=earned,tickets=tickets,salvageKeys=keys,best=best==true,splits=table.clone(record.splits),finish=finished}
+    return {gold=gold,jobGold=jobGold,scrap=earned,tickets=tickets,salvageKeys=keys,best=best==true,splits=table.clone(record.splits),finish=finished}
 end
 
 race=Race.new(activeModels,{
@@ -152,6 +154,7 @@ local function snapshot(player)
     if stats then stats.Wins.Value=d.wins;stats.Digs.Value=d.dug;stats.Bosses.Value=d.stage end
     local room=driver.room
     return {
+        piles=room and room.piles,digOrigin=room and room.piles and room.origin.Position,
         room=room and room.kind,deadline=room and room.deadline,left=room and room.left,
         upgrades=perks,collection=d.collection,mounts=d.mounts,stage=d.stage,jobs=d.jobs,trained=d.trained,
         status="Ready",goldCoins=d.goldCoins,scrap=d.scrap,tickets=d.tickets,salvageKeys=d.salvageKeys,goldKeys=driver.profile.gold.keys,
@@ -207,7 +210,7 @@ local function buyPart(driver,slot,id)
         d.equipped.Frame=id
         return def.name.." equipped."
     end
-    if not def or def.slot~=slot or not def.cost then return "This part is earned another way." end
+    if not def or def.slot~=slot or not def.cost then return "Check the unlock method." end
     local d=driver.profile.data
     if d.owned[id] then return nil end
     if d.scrap<def.cost then return ("You need %d more scrap."):format(def.cost-d.scrap) end
@@ -218,11 +221,22 @@ local function buyPart(driver,slot,id)
 end
 
 local function equip(driver,slot,id)
+    local perks=benefits(driver)
     local def=Config.ById[id]
     local d=driver.profile.data
-    if not def or def.slot~=slot or (not d.owned[id] and not driver.profile.gold.owned[id] and not (def.pass and benefits(driver)[def.pass])) then return "Unlock that part first." end
+    if not def or def.slot~=slot or (not d.owned[id] and not driver.profile.gold.owned[id] and not (def.pass and perks[def.pass])) then return "Unlock that part first." end
     d.equipped[slot]=id
     return def.name.." equipped."
+end
+
+local function swapMount(data,perks,pair)
+    if type(pair)~="table" then return false end
+    local old,id=pair[1],pair[2]
+    if type(id)~="string" or type(old)~="string" or not data.collection[id] then return false end
+    local index=table.find(data.mounts,old)
+    if not index or index>Config.Capacity({upgrades=perks}) or table.find(data.mounts,id) then return false end
+    data.mounts[index]=id
+    return true
 end
 
 local function openCrate(driver,useKey)
@@ -254,18 +268,18 @@ end
 
 local function buyGoldKey(player,driver)
     local product=Config.GoldKeyProduct
-    if not Profiles.Live or not driver.profile.available or product<=0 then return "Gold Key checkout is unavailable in this place." end
+    if not Profiles.Live or not driver.profile.available or product<=0 then return "Gold Keys unavailable" end
     local remaining=0
     for _,id in ipairs(Config.GoldCrate) do
         if not driver.profile.gold.owned[id] then remaining+=1 end
     end
-    if driver.profile.gold.keys>=remaining then return "You have enough Gold Keys for the remaining rewards." end
-    if driver.goldPurchasePending then return "Your Gold Key checkout is pending." end
+    if driver.profile.gold.keys>=remaining then return "Enough keys for all rewards" end
+    if driver.goldPurchasePending then return "Checkout pending" end
     driver.goldPurchasePending=true
     local ok=pcall(MarketplaceService.PromptProductPurchase,MarketplaceService,player,product)
     if not ok then
         driver.goldPurchasePending=nil
-        return "The Gold Key checkout could not open."
+        return "Checkout failed"
     end
 end
 
@@ -286,7 +300,7 @@ MarketplaceService.ProcessReceipt=function(receipt)
         return Enum.ProductPurchaseDecision.NotProcessedYet
     end
     driver.goldPurchasePending=nil
-    if send and player.Parent==Players then send(player,"Gold Key ready. Pick your reward at the crate station.") end
+    if send and player.Parent==Players then send(player,"Gold Key → Pick a prize") end
     return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
@@ -305,11 +319,11 @@ end
 
 local function passPurchase(player,driver,id)
     local offer=Config.Shop[id]
-    if not offer or offer.id<=0 or not Profiles.Live or not driver.profile.available then return "This offer is unavailable in the demo." end
+    if not offer or offer.id<=0 or not Profiles.Live or not driver.profile.available then return "Shop offline" end
     if benefits(driver)[id] or driver.profile.data.owned[id] then return "Already owned." end
-    if id=="Slot3" and not benefits(driver).Slot2 then return "Unlock mount two first." end
+    if id=="Slot3" and not benefits(driver).Slot2 then return "Unlock slot 2 first" end
     local ok=pcall(MarketplaceService.PromptGamePassPurchase,MarketplaceService,player,offer.id)
-    if not ok then return "Roblox could not open the purchase window." end
+    if not ok then return "Checkout failed" end
     return nil
 end
 
@@ -333,7 +347,7 @@ end
 local function leaveRoom(player,driver)
     local h=driver.room and driver.room.haul
     if h then
-        driver.haul=("IRON HOLLOW   /   %d finds • %d upgrades   +%d Gold   +%d scrap"):format(h.found,h.better,h.gold,h.scrap)
+        driver.haul=("%d finds • %d upgrades • +%d Gold • +%d scrap"):format(h.found,h.better,h.gold,h.scrap)
     end
     Yard.clear(driver)
     race:ReturnToYard(player)
@@ -373,18 +387,23 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
         elseif a=="Personal" then
             garage(player,driver)
         elseif a=="Dig" then
+            local _,human,root=character(player)
+            if not human or human.Health<=0 or not root then send(player,"Loading character…");return end
             Yard.dig(player,driver,effective(driver),perks,send)
+        elseif a=="SwapMount" then
+            message=swapMount(data,perks,b) and "Swapped • Old part saved" or "Check your fitted parts."
+            tab="Parts"
         elseif a=="Mount" and type(b)=="string" and data.collection[b] then
             local index=table.find(data.mounts,b)
             if index then table.remove(data.mounts,index)
             elseif #data.mounts<Config.Capacity({upgrades=perks}) then table.insert(data.mounts,b)
-            else message="Remove a part or visit Mack for another mount." end
+            else message="Full • Swap or unlock a slot" end
             tab="Parts"
         elseif (a=="Gold" or a=="Scrap") and item then
             local money=a=="Gold" and "goldCoins" or "scrap"
             local price=a=="Gold" and item[3] or item[4]
             if perks[b] then message="Already installed."
-            elseif b=="Slot3" and not perks.Slot2 then message="Unlock the second mount first."
+            elseif b=="Slot3" and not perks.Slot2 then message="Unlock slot 2 first"
             elseif data[money]<price then message="Need "..(price-data[money]).." more "..a
             else
                 data[money]-=price
@@ -394,26 +413,37 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
             tab="Mack"
         elseif a=="Lights" and perks.Signs then
             data.dim=not data.dim
-            message=data.dim and "Bare steel walls." or "Neon wall kit enabled."
+            message=data.dim and "Bare steel walls." or "Neon on"
         elseif a=="Save" and perks.Rack then
             data.saved=table.clone(data.equipped)
-            message="Build stored on the rack."
+            message="Build saved"
         elseif a=="Recall" and perks.Rack and not data.saved then
-            message="Store a build before swapping."
+            message="Save a build first"
         elseif a=="Recall" and perks.Rack and data.saved then
             data.equipped,data.saved=data.saved,data.equipped
             message="Swapped builds."
-        elseif a=="Rival" or a=="Drag" or a=="Derby" then
+        elseif a=="Quick" or a=="Sprint" or a=="Rival" or a=="Drag" or a=="Derby" then
+            local _,human,root=character(player)
+            if not readyForRace(player) or not human or human.Health<=0 or not root then
+                send(player,"Loading driver…")
+                return
+            end
             local stage=a=="Rival" and math.min(data.stage+1,#Config.Rivals) or nil
             local key=stage and Config.Rivals[stage][3] or "Dustbowl"
             Yard.clear(driver)
-            if race:Start({player},key,a,stage) then driver.huntKit=nil end
+            if a=="Quick" then
+                startRace({player},Config.NextCircuit(data))
+            elseif a=="Sprint" then
+                race:Start({player},"Hunt")
+            elseif race:Start({player},key,a,stage) then
+                driver.huntKit=nil
+            end
             return
         end
-        if driver.room==room and room and room.kind=="Garage" and (a=="Mount" or a=="Gold" or a=="Scrap" or a=="Save" or a=="Recall" or a=="Lights") then
+        if driver.room==room and room and room.kind=="Garage" and (a=="Mount" or a=="SwapMount" or a=="Gold" or a=="Scrap" or a=="Save" or a=="Recall" or a=="Lights") then
             garage(player,driver)
         end
-    elseif verb=="View" and cleanString(a,16) and ({Garage=true,Crates=true,Shop=true})[a] then
+    elseif verb=="View" and cleanString(a,16) and ({Garage=true,Crates=true,Shop=true,Events=true})[a] then
         driver.result=nil
         tab=a
     elseif verb=="StartBay" then
@@ -421,7 +451,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
             return readyForRace(member)
         end)
         if drivers and startRace(drivers,track) then broadcast=true
-        else message="Step into a bay. The first driver can start the race." end
+        else message="Enter a bay • Host starts" end
     elseif verb=="LeaveBay" then
         broadcast=bays:Leave(player)
     elseif verb=="BackToLobby" then
@@ -433,7 +463,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
     elseif verb=="KeepGarageKart" then
         driver.huntKit=nil
         if driver.result and driver.result.reward then driver.result.reward.kit=nil end
-        message="Your garage kart will race next."
+        message="Garage kart ready"
     elseif verb=="StartHunt" then
         local _,human,root=character(player)
         if not bays.byPlayer[player] and readyForRace(player) and human and human.Health>0 and root and
@@ -442,7 +472,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
             driver.result=nil
             race:Start({player},"Hunt")
         else
-            message="Use the Scrap Sprint gate in Bolt Bay."
+            message="Use the Sprint gate"
         end
     elseif verb=="BuildPart" or verb=="Tighten" then
         local build=driver.build
@@ -455,14 +485,14 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
                 build.misses=0
             else
                 build.misses+=1
-                message="Try the part named above the lift."
+                message="Match the lift sign"
             end
         elseif verb=="Tighten" and build.ready then
             local clicked=type(b)=="number" and b==b and math.clamp(b,now-.25,now) or now
             local offset=math.abs(Config.BuildNeedle(clicked-build.clock)-.5)
             if offset>Config.BuildWindow(build.misses) then
                 build.misses+=1
-                message="Try again when the marker reaches the green."
+                message="Tap on green"
             else
                 build.step+=1
                 build.clock=now
@@ -474,7 +504,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
                         data.assembled=true
                         data.scrap+=Config.BuildBonus
                         message=("Kart built! +%d scrap"):format(Config.BuildBonus)
-                    else message="Kart built! Ready to roll." end
+                    else message="Kart ready!" end
                     tab="Built"
                 else
                     build.target=random:NextInteger(1,#Config.BuildSteps)
@@ -498,7 +528,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
         if Profiles.RedeemGoldKey(driver.profile,a) then
             reveal={id=a,rarity="Gold",duplicate=false,scrap=0}
         else
-            message="Choose an unowned reward and make sure you have a Gold Key."
+            message="New reward + Gold Key needed"
         end
     elseif verb=="BuyPass" and cleanString(a,25) then
         message=passPurchase(player,driver,a)
@@ -555,7 +585,7 @@ local function load(player)
     joining[player]=nil
     if not profile or player.Parent~=Players or not alive then
         if profile then Profiles.Save(profile,true) end
-        if player.Parent==Players then send(player,"Your save could not be loaded. Rejoin to try again.") end
+        if player.Parent==Players then send(player,"Save unavailable • Rejoin") end
         return
     end
     player.RespawnLocation=lobbySpawn
@@ -574,7 +604,6 @@ local function load(player)
         if bays:Remove(player) then resyncLobby() end
     end)
     for id in pairs(Config.Shop) do task.spawn(checkPass,player,id) end
-    send(player,"Welcome to Bolt Bay.",not profile.data.trained and "Tour" or nil)
     resyncLobby()
 end
 
@@ -626,7 +655,7 @@ task.spawn(function()
                 end
             else driver.strandedAt=nil end
             local joined,full=bays:Update(player,position,ready)
-            if full then send(player,"That bay is full. Walk into another bay.") end
+            if full then send(player,"Full • Try another bay") end
             if joined then
                 active[player].build=nil
                 active[player].result=nil

@@ -1,6 +1,7 @@
 local shared=game.ReplicatedStorage.Junkyard
 local Config=require(shared.Config)
 local Kart=require(shared.Kart)
+local Hollow=require(script.Parent.Hollow)
 local Y={}
 local V,C,F,A=Vector3.new,Color3.fromRGB,CFrame.new,CFrame.Angles
 local rust,steel,dark,brass,mint,cream=C(160,74,42),C(99,111,111),C(36,40,43),C(244,165,47),C(79,241,192),C(255,229,173)
@@ -124,13 +125,13 @@ function Y.lobby(open)
     end
     part(g,"Kiosk roof",V(13,.48,6),F(-20,7.45,60),dark,"CorrodedMetal")
     board(gate,"IRON HOLLOW","DIG FOR PARTS",4)
-    prompt(gate,"Iron Hollow","Prepare to dig",function(p)open(p,"Parts")end)
+    prompt(gate,"Iron Hollow","Gear up",function(p)open(p,"Parts")end)
     local mike=Y.worker(g,F(29,.48,51)*A(0,.98,0),"MACK","Master mechanic",1)
     prompt(mike,"Mack","Buy upgrades",function(p)open(p,"Mack")end)
     for i,r in Config.Rivals do
         local x=(i<=2 and -1 or 1)*(15+((i-1)%2)*7)
         local body=Y.worker(g,F(x,.48,26)*A(0,math.pi,0),r[1],r[2],i+1)
-        prompt(body,r[1],"Rival ladder",function(p)open(p,"Events")end)
+        prompt(body,r[1],"Rival ladder",function(p)open(p,"Rival"..i)end)
     end
     for i,k in {-1,1} do
         local cf=F(k*18,.7,45)
@@ -142,8 +143,8 @@ function Y.lobby(open)
         kit.Paint=i==1 and "Mint" or "Foundry"
         local car=Kart.Make(kit,g,"Showroom",false)
         car:PivotTo(cf*F(0,.38,0)*A(0,k*.95,0))
-        board(base,Config.ById[kit.Frame].name,"GOLD  /  PASS  •  INSPECT",5)
-        prompt(base,"Showcase","Inspect vehicles",function(p)open(p,"Garage")end)
+        board(base,Config.ById[kit.Frame].name,"VIEW KART",5)
+        prompt(base,"Showcase","Inspect vehicle",function(p)open(p,"Show"..kit.Frame)end)
     end
 end
 
@@ -179,6 +180,40 @@ local function room(driver,kind)
         end
         for j=-radius+5,radius-4,12 do
             block("Lamp",j,11,k*(radius-1),5,.38,.5,cream,"Neon")
+        end
+    end
+    -- Each private lot fits its own 200-stud allocation, including the skyline.
+    local random=Random.new(184+i)
+    local colors={rust,steel,dark,brass,C(61,111,116),C(143,50,37)}
+    local count=dig and 8 or 5
+    local span=(radius+16)*2/count
+    for side=0,3 do
+        local face=origin*A(0,side*math.pi/2,0)
+        for j=1,count do
+            local height=random:NextNumber(23,dig and 48 or 34)
+            local pile=face*F((j-.5-count*.5)*span,0,radius+16)
+            local function scrap(name,pose,w,h,d,color,mat)
+                return part(folder,name,V(w,h,d),pile*pose,color,mat or "CorrodedMetal",false)
+            end
+            scrap("Pressed steel",F(0,height*.39,0),span*1.18,height*.84,17,dark)
+            for k=1,3 do
+                local color=colors[random:NextInteger(1,#colors)]
+                local tilt=A(0,random:NextNumber(-.21,.21),random:NextNumber(-.57,.57))
+                scrap("Torn sheet",F((k%2-.5)*6,height*(.36+k*.15),k-10)*tilt,span,7,7,color)
+            end
+            local crown=F(0,height*.84,-2)*A(0,0,random:NextNumber(-.5,.5))
+            if j%2==0 then
+                local paint=colors[random:NextInteger(1,#colors)]
+                scrap("Impounded shell",crown,13,2.8,6,paint)
+                scrap("Smoked windows",crown*F(.5,2,0),7,2,5,dark,"Metal")
+                scrap("Roof",crown*F(.5,3,0),7.4,.5,5.5,paint)
+                for _,x in {-4,4} do
+                    scrap("Flat tire",crown*F(x,-1,-3)*A(0,math.pi/2,0),1,3,3,dark,"Rubber").Shape=Enum.PartType.Cylinder
+                end
+            else
+                scrap("Scrapped rail",crown,span*1.6,1.4,3,steel)
+                scrap("Bent strut",crown*A(0,0,.68),span,1,1.6,rust)
+            end
         end
     end
     return block,driver.room
@@ -279,7 +314,6 @@ function Y.dig(player,driver,kit,owned,send)
     local rng=Random.new()
     local d=driver.profile.data
     local sec=owned.Auger and 1 or owned.Steel and 2 or 3
-    r.deadline=workspace:GetServerTimeNow()+100
     r.left=12
     r.haul={found=0,better=0,gold=0,scrap=0}
     r.used={}
@@ -292,8 +326,7 @@ function Y.dig(player,driver,kit,owned,send)
         end
     end
     block("Crane",0,26,-38,86,2,3,brass)
-    block("Cable",10,19,-38,.3,14,.3,dark)
-    block("Electromagnet",10,12,-38,2,9,9,rust,"DiamondPlate",false,A(0,0,math.pi/2)).Shape=Enum.PartType.Cylinder
+    local mirror=Hollow.build(block,board,rng)
     board(block("Yard sign",0,9,-53,22,6,1,dark),"IRON HOLLOW","DIG  •  SALVAGE  •  FIT")
     local function tool(hand,p,offset)
         p.CFrame=hand.CFrame*offset
@@ -314,58 +347,67 @@ function Y.dig(player,driver,kit,owned,send)
             end
         end
     end
-    local handle=block("Shovel shaft",0,0,0,.21,4,.21,sec==3 and rust or steel,sec==3 and "Wood" or "Metal")
-    local blade=block("Blade",0,0,0,1.18,1.25,.2,sec==1 and brass or steel,"DiamondPlate")
     local hand=player.Character and (player.Character:FindFirstChild("RightHand") or player.Character:FindFirstChild("Right Arm"))
     if hand then
-        local angle=A(.42,0,.21)
-        tool(hand,handle,angle)
-        tool(hand,blade,angle*F(0,-2.2,0))
-        tool(hand,block("Grip",0,0,0,.91,.23,.24,dark,"Rubber"),angle*F(0,2,0))
+        local handle=block("Shovel shaft",0,0,0,.18,3.72,.18,sec==3 and rust or steel,sec==3 and "Wood" or "Metal")
+        local rest=F(0,hand.Name=="Right Arm" and -.76 or -.12,0)*A(.66,0,.12)
+        handle.CFrame=hand.CFrame*rest
+        handle.CanQuery,handle.Massless,handle.Anchored=false,true,false
+        local grip=Instance.new("Motor6D")
+        grip.Name,grip.C0="DigGrip",rest
+        grip.Part0,grip.Part1=hand,handle
+        grip.Parent=handle
+        local function fitting(name,y,w,h,depth,color,material,x,z,rot)
+            local p=block(name,0,0,0,w,h,depth,color,material)
+            p.CanQuery=false
+            tool(handle,p,F(x or 0,y,z or 0)*(rot or CFrame.identity))
+        end
+        fitting("Blade",-2.16,1.08,1.05,.14,sec==1 and brass or steel,"DiamondPlate")
+        fitting("Cutting edge",-2.71,.91,.15,.20,cream,"Metal")
+        fitting("Socket",-1.67,.32,.63,.26,dark,"Metal")
+        fitting("Grip",1.99,.95,.23,.22,dark,"Rubber")
+        for _,k in {-1,1} do
+            fitting("Blade lip",-2.17,.13,.92,.28,steel,"Metal",k*.53,-.09)
+            fitting("Grip brace",1.77,.12,.55,.15,brass,"Metal",k*.21,0,A(0,0,-k*.63))
+        end
         if sec==1 then
-            tool(hand,block("Motor",0,0,0,.62,.87,.54,rust,"DiamondPlate"),angle*F(0,-1,0))
+            fitting("Motor",-1,.62,.73,.54,rust,"DiamondPlate")
+            fitting("Charge light",-1,.47,.13,.57,mint,"Neon")
         end
     end
-    local beam=Instance.new("Beam",r.folder)
-    local anchor=block("Guide start",0,.25,42,.1,.1,.1,mint)
-    beam.Attachment0=Instance.new("Attachment",anchor)
-    beam.Color,beam.Width0,beam.Width1,beam.FaceCamera=ColorSequence.new(mint),.42,.42,true
-    local targets={}
-    local function guide()
-        for i=1,12 do
-            if not r.used[i] then beam.Attachment1=targets[i];return end
-        end
-        beam.Enabled=false
-    end
+    local spots={{0,27},{-21,33},{-33,18},{-19,10},{-34,-6},{-11,-8},{13,-7},{32,9},{33,-8},{26,-34},{3,-39},{-26,-34}}
+    r.piles=spots
     for i=1,12 do
-        local x,z=((i-1)%3-1)*28+rng:NextInteger(-4,4),29-math.floor((i-1)/3)*23+rng:NextInteger(-3,3)
+        local x,z=mirror*spots[i][1]+rng:NextInteger(-2,2),spots[i][2]+rng:NextInteger(-2,2)
+        spots[i]={x,z}
+        local floor=i>=10 and 4 or 0
+        local make=block
+        local debris={}
+        local function block(name,bx,by,bz,...)
+            local piece=make(name,bx,by+floor,bz,...)
+            if name:sub(1,6)~="Scrap " then table.insert(debris,piece) end
+            return piece
+        end
         local id=Config.Salvage[rng:NextInteger(1,#Config.Salvage)]
         local grade=Config.Roll(rng:NextInteger(1,1000))
         local empty=i~=1 and rng:NextInteger(1,5)==1
         local pile=block("Scrap "..i,x,1,z,8,2,7,dark,"CorrodedMetal",true)
-        targets[i]=Instance.new("Attachment",pile)
-        for n=1,10 do
-            local p=block("Offcut",x+rng:NextNumber(-3,3),rng:NextNumber(1.4,3.2),z+rng:NextNumber(-2,2),rng:NextNumber(1,5),1,2,({rust,steel,brass,dark})[n%4+1],n%4==0 and "Rubber" or "CorrodedMetal",false,A(n,.45*n,n*.27))
-            if n%4==0 then p.Shape=Enum.PartType.Cylinder end
-        end
-        -- Cores, salvage wheels and radiators distinguish the three pile rows.
         local tint=({rust,brass,steel})[i%3+1]
-        block("Salvage lip",x,.78,z+3.54,7.9,.86,.16,tint,"DiamondPlate")
-        for _,k in {-1,1} do
-            block("Tie down",x+3.6*k,1.13,z+3.62,.28,2.2,.22,steel)
-        end
-        if i%3==0 then
+        Hollow.debris(block,x,z,i,tint)
+        if i<=4 then
+            Hollow.wreck(block,x,z,tint)
+        elseif i%3==0 then
             for j=1,2 do
-                block("Discarded radial",x+1.3,2.85+j*.7,z,.76,3,3,dark,"Rubber",false,A(.17,0,math.pi/2)).Shape=Enum.PartType.Cylinder
+                block("Discarded radial",x+1.3,2.37+j*.72,z,.76,3,3,dark,"Rubber",false,A(.17,0,math.pi/2)).Shape=Enum.PartType.Cylinder
             end
-            block("Rim",x+1.3,4.36,z,.58,1.87,1.87,steel,"Metal",false,A(.17,0,math.pi/2)).Shape=Enum.PartType.Cylinder
+            block("Rim",x+1.3,3.94,z,.58,1.87,1.87,steel,"Metal",false,A(.17,0,math.pi/2)).Shape=Enum.PartType.Cylinder
         elseif i%3==1 then
-            block("Radiator",x,3.49,z,4,2.14,.71,dark,"CorrodedMetal")
-            for j=-3,3 do block("Fin",x+j*.51,3.53,z+.4,.22,1.95,.22,steel) end
+            block("Radiator",x,3.06,z,4,2.14,.71,dark,"CorrodedMetal")
+            for j=-3,3 do block("Fin",x+j*.51,3.07,z+.4,.22,1.95,.22,steel) end
         else
             for j=-1,1 do
-                block("Cut pipe",x+j*1.22,3.38,z,3.45,1.12,1.12,steel,"Metal",false,A(0,math.pi/2,0)).Shape=Enum.PartType.Cylinder
-                block("Pipe core",x+j*1.22,3.38,z+1.74,.07,.84,.84,dark,"Metal",false,A(0,math.pi/2,0)).Shape=Enum.PartType.Cylinder
+                block("Cut pipe",x+j*1.22,2.56,z,3.45,1.12,1.12,steel,"Metal",false,A(0,math.pi/2,0)).Shape=Enum.PartType.Cylinder
+                block("Pipe core",x+j*1.22,2.56,z+1.74,.07,.84,.84,dark,"Metal",false,A(0,math.pi/2,0)).Shape=Enum.PartType.Cylinder
             end
         end
         local item=Config.Grades[grade].." "..Config.FindBonus[id][1]
@@ -382,8 +424,11 @@ function Y.dig(player,driver,kit,owned,send)
             r.left-=1
             q.Enabled=false
             label.Text="CLEARED"
-            anchor.CFrame=pile.CFrame
-            guide()
+            spots[i][3]=true
+            for _,piece in debris do piece:Destroy() end
+            pile.CanCollide=false
+            pile.Size=V(8,.24,7)
+            pile.CFrame=pile.CFrame*F(0,-.87,0)
             local goldBefore,scrapBefore=d.goldCoins,d.scrap
             d.dug+=1
             local message=empty and "Empty pile" or item
@@ -397,13 +442,16 @@ function Y.dig(player,driver,kit,owned,send)
                 d.goldCoins+=grade*2
                 message..=(improved and "  •  Saved" or "  •  Recycled").."  +"..payout.." scrap  +"..(grade*2).." Gold"
                 local model=Kart.Picture(Config.ById[id].slot,r.folder,brass)
-                model:PivotTo(pile.CFrame*F(0,3,0))
+                model:ScaleTo(1.65)
+                model:PivotTo(pile.CFrame*F(0,2.5,0)*A(0,-.7,0))
+                label.Text=item.."\n"..(improved and "SAVED" or "RECYCLED")
             end
             Y.progress(d,"dig")
             r.haul.gold+=d.goldCoins-goldBefore
             r.haul.scrap+=d.scrap-scrapBefore
             send(player,message)
         end)
+        q.Name="SalvageDig"
         q.HoldDuration=sec
         q.PromptButtonHoldBegan:Connect(function(p)
             if p==player and driver.room==r then
@@ -412,7 +460,7 @@ function Y.dig(player,driver,kit,owned,send)
             end
         end)
     end
-    guide()
+    r.deadline=workspace:GetServerTimeNow()+100
     move(player,r.origin*F(0,3.5,43))
 end
 

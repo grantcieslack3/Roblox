@@ -299,7 +299,58 @@ function Kart.Picture(kind,parent,tint)
         return piece(image,label,Vector3.new(w,h,d),CFrame.new(x,y,z)*CFrame.Angles(0,0,angle or 0),
             c or color,Enum.Material.Metal,isRound and Enum.PartType.Cylinder)
     end
-    if kind=="Tires" then
+    if kind=="Car" or kind=="Truck" then
+        local lifted=kind=="Truck"
+        plate("Hood",0,0,0,2.45,.58,1.18,color)
+        plate("Cab",.2,.54,0,lifted and 1.05 or 1.42,.56,1,glass)
+        plate("Roof",.2,.86,0,lifted and 1.19 or 1.53,.13,1.06,color)
+        for _,side in {-1,1} do
+            for _,endSign in {-1,1} do
+                local at=CFrame.new(side*.78,-.37,endSign*.58)*CFrame.Angles(0,math.pi/2,0)
+                local diameter=lifted and 1.06 or .75
+                piece(image,"Wheel",Vector3.new(.38,diameter,diameter),at,rubber,Enum.Material.Rubber,Enum.PartType.Cylinder)
+                piece(image,"Hub",Vector3.new(.42,.35,.35),at,warm,Enum.Material.Metal,Enum.PartType.Cylinder)
+            end
+        end
+    elseif kind=="Gold" then
+        for i=-1,1 do
+            plate("Coin",i*.13,i*.26,0,.24,1.85,1.85,color,math.pi/2,true)
+        end
+        plate("Mint mark",.13,.42,0,.08,1.3,1.3,warm,math.pi/2,true)
+    elseif kind=="Steel" or kind=="Auger" then
+        plate("Shaft",0,.13,0,.14,1.86,.14,silver)
+        plate("Spade",0,-.75,0,1,.78,.19,color)
+        plate("Point",0,-1.1,0,.60,.24,.16,silver)
+        plate("Grip",0,1,0,.84,.21,.21,coal)
+        if kind=="Auger" then plate("Motor",0,.18,0,.73,.66,.6,rust) end
+    elseif kind=="Detector" then
+        plate("Shaft",0,0,0,.17,2,.17,color,-.22)
+        plate("Readout",.2,.72,0,.92,.64,.25,dark)
+        plate("Screen",.2,.73,-.14,.68,.42,.05,glass)
+        for i=1,10 do
+            local a=i*.2*math.pi
+            piece(image,"Coil",Vector3.new(.49,.16,.16),CFrame.new(-.22,-.95,0)*CFrame.Angles(0,a,0)*CFrame.new(0,0,.68),color)
+        end
+    elseif kind=="Slot2" or kind=="Slot3" then
+        plate("Rack",0,0,0,2.55,1.23,.25,dark)
+        local count=kind=="Slot2" and 2 or 3
+        for i=1,count do
+            local x=(i-(count+1)/2)*.8
+            plate("Socket",x,0,-.22,.66,.84,.21,color)
+            plate("Recess",x,0,-.34,.4,.56,.08,coal)
+        end
+    elseif kind=="Lift" or kind=="Rack" or kind=="Deluxe" then
+        for _,k in {-1,1} do plate("Column",k,0,0,.28,2.2,.5,color) end
+        plate("Deck",0,-.68,0,2.48,.2,1.45,silver)
+        if kind=="Lift" then
+            for _,k in {-1,1} do plate("Scissor",0,.04,0,2,.18,.28,rust,k*.62) end
+        end
+        plate("Header",0,kind=="Deluxe" and 1 or .58,0,2.63,.23,1.53,color)
+    elseif kind=="Plate" or kind=="Signs" or kind=="Club" then
+        plate("Enamel",0,0,0,2.52,1.5,.22,color)
+        plate("Insert",0,0,-.14,2.22,1.21,.08,coal)
+        for i=-1,1 do plate("Inlay",i*.6,0,-.22,.29,i==0 and .95 or .61,.15,color,-.2) end
+    elseif kind=="Tires" then
         plate("Tire",0,0,0,.64,2.22,2.22,coal,0,true)
         for i=0,15 do
             local a=i*math.pi/8

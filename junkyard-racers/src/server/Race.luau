@@ -201,7 +201,7 @@ function Race:Start(players,key,mode,stage)
         local record={
             id=id,name=label,model=model,seat=model:FindFirstChild("DriverSeat"),
             player=player,session=session,car=car,scrapHits={},mods=hunt and table.create(#route.data.mods,false) or {},modCount=0,loadout=loadout,bonus=0,splits={},lapAt=session.started,
-            control=neutral,inputAt=0,nextReset=0,pace=.76+(index%4)*.055,lane=(index%3-1)*2.8,
+            control=neutral,inputAt=0,nextReset=0,pace=Config.GridPace[index] or .90,lane=(index%3-1)*2.8,
         }
         if rival and not player then record.pace=rival[6];record.lane=0 end
         if session.arena then
@@ -223,9 +223,11 @@ end
 
 function Race:Control(player, throttle, steer, drift, boost)
     local record=self.byPlayer[player]
-    if not record or record.finished or record.dropped or record.session.state~="Running" then return end
+    if not record or record.finished or record.dropped or record.session.state=="Results" then return end
     local now=clock()
-    if now-record.inputAt<.018 then return end
+    -- Queue held controls for GO. The grid itself never advances physics.
+    if record.session.state=="Grid" and now<record.session.started-.55 then return end
+    if now-record.inputAt<.012 then return end
     if type(throttle)~="number" or type(steer)~="number" or not (math.abs(throttle)<=1.001 and math.abs(steer)<=1.001) then return end
     record.control={throttle=throttle,steer=steer,drift=drift==true,boost=boost==true}
     record.inputAt=now
@@ -284,7 +286,7 @@ function Race:Snapshot(player)
     local line={}
     for _,driver in ipairs(all) do
         table.insert(line,{id=driver.id,name=driver.name,bot=driver.player==nil,finished=driver.finished==true,
-            dropped=driver.dropped==true,elapsed=driver.finishTime,delta=driver.car.s})
+            dropped=driver.dropped==true,elapsed=driver.finishTime,delta=driver.car.s,position=driver.car.pos})
     end
     local car=record.car
     local length=session.route.length
@@ -392,6 +394,7 @@ function Race:Step(session,dt,now)
     if session.state=="Grid" then
         if now>=session.started then
             session.state="Running"
+            session.lastBroadcast=0
             for _,record in ipairs(session.racers) do
                 if record.player and not record.dropped then self.callback.cue(record.player,"Go") end
             end

@@ -21,15 +21,27 @@ function Arena.step(record,input,dt,now)
     local throttle,turn,boost=input.throttle,input.steer,input.boost
     if not record.player then
         if derby then
-            local target=session.racers[1].car
+            -- Chase the nearest live kart. A slight preference prevents target flicker.
+            local target,best=nil,math.huge
+            for _,other in ipairs(session.racers) do
+                if other==record or other.dropped or other.hp<=0 then continue end
+                local distance=(other.car.pos-car.pos).Magnitude
+                if record.target==other then distance*=.85 end
+                if distance<best then target,best=other,distance end
+            end
+            if not target then return end
+            record.target=target
+            target=target.car
             local delta=target.pos+target.vel*.18-car.pos
             local angle=Track.AngleDiff(car.yaw,Track.Angle(delta))
             turn=math.clamp(angle*2,-1,1)
-            throttle=math.abs(angle)>1.4 and -.35 or .78
-            if throttle<0 then turn=-turn end
+            throttle=math.abs(angle)>1.4 and .12 or .78
             boost=math.abs(angle)<.2
         else
-            throttle,boost=.94,car.s>130
+            -- Street Rod has a 74 stud/s top speed. A clean starter launch
+            -- with a boost can beat this fixed opponent without upgrades.
+            local reaction=now-(session.started or 0)
+            throttle,boost=reaction>=.14 and .908 or 0,car.s>130
         end
     end
     if boost and car.energy>=.32 and car.boost<=0 then car.energy-=.32;car.boost=1.5 end
@@ -42,6 +54,7 @@ function Arena.step(record,input,dt,now)
         car.pos=V(car.pos.X,strip.Y,strip.Z-car.s)
         return car.s>=600
     end
+    if not record.player and car.speed<0 then turn=-turn end
     car.yaw-=turn*car.tune.steer*dt*(car.speed<0 and -1 or 1)
     car.vel=Track.Forward(car.yaw)*car.speed
     car.pos+=car.vel*dt
