@@ -54,8 +54,8 @@ function Kart.Make(loadout,parent,name,driveable)
     end
 
     local bare=chassis.id=="Bare"
-    local long=chassis.id=="StreetRod"
-    local cage=chassis.id=="RollCage"
+    local long=chassis.id=="StreetRod" or chassis.id=="Furnace"
+    local cage=chassis.id=="RollCage" or chassis.id=="TowDog"
     local noseEnd=long and -3.47 or -2.83
     local backEnd=2.81
     local noseHeight=long and .94 or 1.06
@@ -132,6 +132,34 @@ function Kart.Make(loadout,parent,name,driveable)
         pipe("Exhaust bore",Vector3.new(side*1.14,1.81,3.12),Vector3.new(side*1.16,1.82,3.20),.08,coal)
     end
 
+    -- Readable engine silhouettes from the chase camera.
+    if engine=="Overdrive" then
+        block("Blower",Vector3.new(1.27,.38,.72),0,2.22,2.15,silver,Enum.Material.DiamondPlate)
+        for i=-1,1 do
+            local x=i*.39
+            pipe("Velocity stack",Vector3.new(x,2.35,2.19),Vector3.new(x,2.62,2.38),.17,stripe,Enum.Material.Metal)
+            pipe("Intake throat",Vector3.new(x,2.61,2.37),Vector3.new(x,2.64,2.4),.123,coal)
+        end
+    elseif engine=="Rattle" then
+        for _,k in {-1,1} do
+            axle("Turbo shell",Vector3.new(.41,.64,.64),k*.68,2.08,2.18,silver,Enum.Material.Metal)
+            axle("Compressor",Vector3.new(.07,.4,.4),k*.91,2.08,2.18,dark)
+            pipe("Charge pipe",Vector3.new(k*.67,2.06,2.4),Vector3.new(k*.32,1.76,2.83),.1,stripe)
+        end
+    end
+    if not bare then
+        for _,k in {-1,1} do
+            block("Sill tread",Vector3.new(.52,.11,1.88),k*1.73,1.36,.27,dark,Enum.Material.DiamondPlate)
+            for i=-1,1 do
+                block("Hood vent",Vector3.new(.39,.06,.11),k*.59,1.55,noseEnd+.88+i*.21,coal,Enum.Material.Metal,CFrame.Angles(.22,0,0))
+            end
+            pipe("Tailpipe collar",Vector3.new(k*1.12,1.798,3.03),Vector3.new(k*1.15,1.817,3.14),.142,stripe,Enum.Material.Metal)
+        end
+        block("Rear valance",Vector3.new(2.04,.42,.14),0,.97,2.87,body,Enum.Material.Metal)
+        for i=-2,2 do
+            block("Safety flash",Vector3.new(.21,.38,.034),i*.35,.97,2.96,stripe,Enum.Material.Metal,CFrame.Angles(0,0,-.46))
+        end
+    end
     local wheelWidth=tires=="MudLugs" and .91 or tires=="Spare" and .54 or .72
     local wheelSize=tires=="MudLugs" and 1.57 or tires=="Spare" and 1.27 or 1.43
     for _,xSide in {-1,1} do
@@ -141,6 +169,10 @@ function Kart.Make(loadout,parent,name,driveable)
             axle("Tire",Vector3.new(wheelWidth,wheelSize,wheelSize),px,yy,z,rubber,Enum.Material.Rubber)
             axle("Rim",Vector3.new(.12,wheelSize*.67,wheelSize*.67),px+xSide*(wheelWidth*.52),yy,z,z<0 and rust or silver,worn)
             axle("Hub",Vector3.new(.14,.39,.39),px+xSide*(wheelWidth*.57+.04),yy,z,stripe)
+            for i=0,2 do
+                local a=i*math.pi/3
+                block("Wheel spoke",Vector3.new(.045,.11,wheelSize*.59),px+xSide*(wheelWidth*.52+.068),yy,z,silver,Enum.Material.Metal,CFrame.Angles(a,0,0))
+            end
             for i=0,tires=="Spare" and 2 or 7 do
                 local a=i*math.pi/4
                 local radial=wheelSize*.5
@@ -150,6 +182,60 @@ function Kart.Make(loadout,parent,name,driveable)
         end
     end
 
+    if loadout.monster then
+        block("Crusher cab",Vector3.new(3.4,1.7,2.6),0,2.28,.4,body,worn)
+        block("Armoured glass",Vector3.new(3,.83,.18),0,2.54,-.96,glass,Enum.Material.Glass)
+        for i=-3,3 do block("Grille tooth",Vector3.new(.28,1,.3),i*.42,1.21,-3.54,silver) end
+        for _,k in {-1,1} do
+            pipe("Smoke stack",Vector3.new(k*1.45,1,2),Vector3.new(k*1.45,4,2),.22,dark)
+            for _,z in {-2,2} do
+                axle("Crusher tire",Vector3.new(1.48,3.13,3.13),k*2.35,1.55,z,rubber,Enum.Material.Rubber)
+                axle("Armored hub",Vector3.new(.2,1.81,1.81),k*3.1,1.55,z,body,worn)
+                for i=1,15 do
+                    local a=i*2*math.pi/15
+                    block("Cleat",Vector3.new(1.52,.17,.33),k*2.35,1.55+1.54*math.cos(a),z+1.54*math.sin(a),dark,Enum.Material.Rubber,CFrame.Angles(a,0,0))
+                end
+            end
+        end
+    end
+    if loadout.vip then
+        for _,k in {-1,1} do block("VIP rail",Vector3.new(.14,.2,2.8),k*2,1.24,0,warm,Enum.Material.Neon) end
+        block("Club crest",Vector3.new(.6,.08,.6),0,1.63,-2.15,warm,nil,CFrame.Angles(0,.78,0))
+    end
+    if loadout.plate then
+        local plate=block("Registration",Vector3.new(2,.64,.16),0,1,3.25,warm)
+        local gui=Instance.new("SurfaceGui",plate)
+        gui.Face,gui.CanvasSize=Enum.NormalId.Back,Vector2.new(400,120)
+        local text=Instance.new("TextLabel",gui)
+        text.Text,text.TextScaled,text.Font=loadout.plate,true,Enum.Font.GothamBold
+        text.Size,text.BackgroundTransparency=UDim2.fromScale(1,1),1
+    end
+    local finds=table.clone(loadout.finds or {})
+    for id in pairs(loadout.mounts or {}) do finds[id]=true end
+    if chassis.id=="TowDog" then
+        for i=-2,2 do
+            block("Roof lamp",Vector3.new(.38,.31,.30),i*.48,3.31,1.14,warm,Enum.Material.Neon)
+        end
+    end
+    if chassis.id=="Furnace" or finds.StreetRod then
+        for _,side in {-1,1} do
+            block("Wing mount",Vector3.new(.12,1.37,.40),side*1.42,2.04,2.48,silver,worn)
+            block("End plate",Vector3.new(.12,.54,.84),side*2,2.80,2.48,stripe)
+        end
+        block("Rear wing",Vector3.new(4,.16,.81),0,2.77,2.48,body)
+        block("Wing lip",Vector3.new(4,.12,.15),0,2.89,2.82,stripe)
+    end
+    for _,side in {-1,1} do
+        if finds.Steam then pipe("Chrome stack",Vector3.new(side*1.1,1.5,2.3),Vector3.new(side*1.1,2.7,2.8),.16,silver) end
+        if finds.RollCage then pipe("Brace",Vector3.new(side*1.6,1.1,-1),Vector3.new(side*1.6,1.9,1.3),.08,stripe) end
+        if finds.Lunchbox then block("Skid rail",Vector3.new(.13,.18,3),side*1.97,.73,0,warm,worn) end
+        if finds.Rattle then block("Intake",Vector3.new(.35,.37,.68),side*.35,2.18,2.14,stripe) end
+        if finds.Overdrive then block("Hood scoop",Vector3.new(.45,.32,.78),side*.4,1.72,-1.93,dark) end
+        for _,endZ in {-1.83,1.82} do
+            if finds.MudLugs then block("Mud flap",Vector3.new(.74,.75,.09),side*2.04,.62,endZ+.85,rubber) end
+            if finds.RoadGrip then axle("Hub lock",Vector3.new(.18,.37,.37),side*(2.12+wheelWidth*.57),wheelSize*.5-.02,endZ,warm) end
+        end
+    end
     if driveable then
         local seat=Instance.new("Seat")
         seat.Name,seat.Size,seat.CFrame="DriverSeat",Vector3.new(1.0,.35,1.01),CFrame.new(0,1.30,.35)
@@ -215,12 +301,22 @@ function Kart.Picture(kind,parent,tint)
     end
     if kind=="Tires" then
         plate("Tire",0,0,0,.64,2.22,2.22,coal,0,true)
+        for i=0,15 do
+            local a=i*math.pi/8
+            piece(image,"Tread",Vector3.new(.70,.10,.24),CFrame.Angles(a,0,0)*CFrame.new(0,1.11,0),dark,Enum.Material.Rubber)
+        end
+        for i=0,5 do
+            local a=i*math.pi/3
+            plate("Lug",.46,.48*math.cos(a),.48*math.sin(a),.10,.14,.14,silver,0,true)
+        end
         plate("Rim",.34,0,0,.19,1.45,1.45,color,0,true)
         plate("Hub",.45,0,0,.19,.52,.52,silver,0,true)
     elseif kind=="Engine" then
         plate("Block",0,-.20,0,1.83,1.06,1.37,rust)
         plate("Head",0,.43,0,1.62,.42,1.41,color)
         for i=-1,1 do plate("Intake",i*.47,.77,-.07,.28,.36,.94,silver) end
+        for i=-2,2 do plate("Cooling fin",0,i*.17-.19,.72,1.64,.064,.13,silver) end
+        plate("Pulley",1.02,-.20,0,.12,.48,.48,warm,0,true)
         plate("Belt",.91,-.20,0,.14,.81,.81,coal,0,true)
     elseif kind=="Frame" then
         plate("Pan",0,-.22,0,1.93,.23,2.55,color)
@@ -233,9 +329,10 @@ function Kart.Picture(kind,parent,tint)
         plate("Cap",0,.72,0,.25,.77,.77,silver,math.pi/2,true)
         plate("Stripe",0,-.19,-.41,.49,.20,.07,warm)
     elseif kind=="Trail" then
-        for i=-1,1 do
-            plate("Exhaust flash",i*.59,i*.35,0,.26,1.63-i*.23,.42,color,-.72)
-            plate("Spark",i*.69,i*.29-.73,.13,.27,.24,.27,warm)
+        for _,side in {-1,1} do
+            plate("Tailpipe",side*.49,0,0,2.05,.73,.73,silver,math.pi/2,true)
+            plate("Outlet",side*.49,1.03,0,.04,.56,.56,coal,math.pi/2,true)
+            for _,y in {-.66,.65} do plate("Clamp",side*.49,y,0,.19,.82,.82,color,math.pi/2,true) end
         end
     elseif kind=="Ticket" then
         plate("Race ticket",0,0,0,2.18,1.25,.16,color,.18)
@@ -256,3 +353,4 @@ function Kart.Picture(kind,parent,tint)
 end
 
 return Kart
+

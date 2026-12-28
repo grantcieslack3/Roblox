@@ -7,6 +7,8 @@ local poses=shared.Poses
 local Handling=require(shared.Handling)
 local Kart=require(shared.Kart)
 
+local Arena=require(script.Parent.Arena)
+local Yard=require(script.Parent.Yard)
 local Race={}
 Race.__index=Race
 local names={"Sprocket","Moxie","Rivet","Juno","Gauge","Clutch","Bolt","Patch"}
@@ -40,30 +42,6 @@ local function titleplate(model, name, bot)
     label.Parent=plate
 end
 
-local function dummy(model,variant)
-    local base=model.PrimaryPart
-    local body=Instance.new("Part")
-    body.Name,body.Size,body.Color="Bot jacket",Vector3.new(1.0,1.0,.79),Color3.fromRGB(81,98,116)
-    body.CFrame=base.CFrame*CFrame.new(0,1.90,.47)
-    body.CanCollide,body.CanTouch,body.CanQuery,body.Massless=false,false,false,true
-    body.Parent=model
-    local head=Instance.new("Part")
-    head.Name,head.Size,head.Shape="Bot helmet",Vector3.new(.90,.85,.90),Enum.PartType.Ball
-    head.Color=Color3.fromHSV((variant*.15)%1,.56,.97)
-    head.CFrame=base.CFrame*CFrame.new(0,2.62,.40)
-    head.CanCollide,head.CanTouch,head.CanQuery,head.Massless=false,false,false,true
-    head.Parent=model
-    local visor=Instance.new("Part")
-    visor.Name,visor.Size,visor.Color="Helmet visor",Vector3.new(.68,.23,.13),Color3.fromRGB(41,52,72)
-    visor.CFrame=base.CFrame*CFrame.new(0,2.66,-.02)
-    visor.CanCollide,visor.CanTouch,visor.CanQuery,visor.Massless=false,false,false,true
-    visor.Parent=model
-    for _,part in ipairs({body,head,visor}) do
-        local weld=Instance.new("WeldConstraint")
-        weld.Part0,weld.Part1,weld.Parent=base,part,base
-    end
-end
-
 function Race.new(container, callback)
     local self=setmetatable({container=container,callback=callback,sessions={},byPlayer={},returning={},serial=0,acc=0},Race)
     self.connection=RunService.Heartbeat:Connect(function(dt) self:OnHeartbeat(dt) end)
@@ -76,6 +54,7 @@ function Race:Attach(player)
     local char,humanoid=rootOf(player)
     if not char then return false end
     local seat=record.seat
+    if not seat or not seat.Parent or not record.model.PrimaryPart then return false end
     if seat.Occupant==humanoid then return true end
     if humanoid.SeatPart==seat then return true end
     if humanoid.SeatPart then humanoid.Sit=false end
@@ -95,13 +74,11 @@ end
 local function placeInLobby(player,character,humanoid,root)
     humanoid.Sit=false
     humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping,true)
-    root.Anchored=true
+    if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
+    root.Anchored=false
     local spawn=Config.LobbySpawn
     character:PivotTo(CFrame.lookAt(spawn,spawn+Vector3.new(0,0,-1)))
-    task.wait()
     if root.Parent then
-        root.Anchored=false
-        if root:CanSetNetworkOwnership() then root:SetNetworkOwner(nil) end
         root.AssemblyLinearVelocity=Vector3.zero
         root.AssemblyAngularVelocity=Vector3.zero
         humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
@@ -109,15 +86,20 @@ local function placeInLobby(player,character,humanoid,root)
     task.wait(.38)
     if player.Character~=character or not root.Parent then return false end
     local arrived=(root.Position-spawn).Magnitude<20 and humanoid.SeatPart==nil and humanoid.Health>0
-    if arrived then
-        if root:CanSetNetworkOwnership() then root:SetNetworkOwnershipAuto() end
-    end
+    if root:CanSetNetworkOwnership() then root:SetNetworkOwnershipAuto() end
     return arrived
 end
 
 function Race:ReturnToYard(player,result)
     if self.byPlayer[player] or self.returning[player] or player.Parent~=Players then return end
-    self.returning[player]=true
+    local token={}
+    self.returning[player]=token
+    local function complete(success)
+        if self.returning[player]~=token then return end
+        self.returning[player]=nil
+        if player.Parent==Players then self.callback.lobby(player,result,success) end
+    end
+    task.delay(12,function() complete(false) end)
     self.callback.sync(player)
     task.spawn(function()
         local success=false
@@ -134,17 +116,17 @@ function Race:ReturnToYard(player,result)
         if not success and player.Parent==Players then
             local ok=pcall(player.LoadCharacterAsync,player)
             local character,humanoid,root=rootOf(player)
+            if self.returning[player]~=token then return end
             if ok and character then
                 local placed,arrived=pcall(placeInLobby,player,character,humanoid,root)
                 success=placed and arrived==true
             end
         end
-        self.returning[player]=nil
-        if player.Parent==Players then self.callback.lobby(player,result,success) end
+        complete(success)
     end)
 end
 
-function Race:Start(players,key)
+function Race:Start(players,key,mode,stage)
     if #players==0 then return nil end
     local hunt=key=="Hunt"
     local route=Track.Get(key)
@@ -154,28 +136,54 @@ function Race:Start(players,key)
         id=self.serial,key=key,route=route,started=clock()+Config.RaceCountdown+.65,
         racers={},state="Grid",lastBroadcast=0,playerCount=0,hunt=hunt,
     }
+    session.mode,session.stage,session.bump=mode,stage,self.callback.cue
+    session.arena=mode=="Drag" or mode=="Derby"
+    local rival=stage and Config.Rivals[stage]
+    if hunt then
+        local rng=Random.new()
+        session.finds={}
+        local sectors=table.create(#route.data.mods)
+        for i=1,#route.data.mods do sectors[i]=i end
+        for i=#sectors,2,-1 do
+            local j=rng:NextInteger(1,i)
+            sectors[i],sectors[j]=sectors[j],sectors[i]
+        end
+        for i,mod in ipairs(route.data.mods) do
+            local fraction=(sectors[i]-.5+rng:NextNumber(-.22,.22))/#route.data.mods
+            session.finds[i]={distance=fraction*route.length,lane=rng:NextInteger(-9,9),id=mod.id}
+        end
+    end
     local folder=Instance.new("Folder")
     folder.Name="Race "..session.id
     folder.Parent=self.container
     session.folder=folder
     self.sessions[session.id]=session
 
-    local total=hunt and 1 or math.max(#players,4)
+    local total=hunt and 1 or (rival or mode=="Drag") and 2 or math.max(#players,4)
     for index=1,total do
         local player=players[index]
         local driver=player and self.callback.playerState(player)
         if player and (not driver or self.byPlayer[player] or self.returning[player]) then continue end
         local loadout
         if hunt then
-            loadout=table.clone(Config.HuntStarter)
+            loadout=self.callback.loadout(driver)
+            loadout.finds={}
         elseif driver then
-            loadout=driver.huntKit and table.clone(driver.huntKit) or self.callback.loadout(driver)
+            loadout=self.callback.loadout(driver)
+            if driver.huntKit then loadout.finds=driver.huntKit.finds end
         else
             loadout={Frame=botFrames[(index-1)%#botFrames+1],Engine="Salvaged",Tires="RoadGrip",
                 Paint=botPaints[(index-1)%#botPaints+1],Trail="None"}
         end
+        if rival and not player then
+            loadout.Frame,loadout.Paint=rival[4],rival[5]
+            loadout.Engine=stage>2 and "Overdrive" or "Salvaged"
+            loadout.Tires="MudLugs"
+            loadout.monster=stage==4
+        end
         local id=player and ("P"..player.UserId) or ("Bot"..index)
         local label=player and player.DisplayName or names[(index-1)%#names+1]
+        if rival and not player then label=rival[1].." • "..rival[2] end
         local model=Kart.Make(loadout,folder,id,player~=nil)
         local car=Handling.Spawn(route,loadout,index)
         model:PivotTo(Handling.Frame(car))
@@ -186,12 +194,20 @@ function Race:Start(players,key)
         model:SetAttribute("Boosting",false)
         model:SetAttribute("Driver",player and player.UserId or 0)
         titleplate(model,label,player==nil)
-        if not player then dummy(model,index) end
+        if not player then
+            Yard.worker(model,CFrame.identity,label,"Driver",rival and stage+1 or index%4+2,model.PrimaryPart)
+            if loadout.monster then model:ScaleTo(1.65) end
+        end
         local record={
             id=id,name=label,model=model,seat=model:FindFirstChild("DriverSeat"),
-            player=player,session=session,car=car,scrapHits={},mods=hunt and table.create(#route.data.mods,false) or {},modCount=0,tiers={},loadout=loadout,bonus=0,splits={},lapAt=session.started,
+            player=player,session=session,car=car,scrapHits={},mods=hunt and table.create(#route.data.mods,false) or {},modCount=0,loadout=loadout,bonus=0,splits={},lapAt=session.started,
             control=neutral,inputAt=0,nextReset=0,pace=.76+(index%4)*.055,lane=(index%3-1)*2.8,
         }
+        if rival and not player then record.pace=rival[6];record.lane=0 end
+        if session.arena then
+            Arena.place(record,index)
+            model:PivotTo(Handling.Frame(car))
+        end
         table.insert(session.racers,record)
         if player then
             self.byPlayer[player]=record
@@ -220,6 +236,7 @@ function Race:ResetPlayer(player)
     local now=clock()
     if not record or record.finished or record.dropped or record.session.state~="Running" or now<record.nextReset then return end
     record.nextReset=now+2.0
+    if record.session.arena then return end
     Handling.Reset(record.car,record.session.route)
     record.model.PrimaryPart.CFrame=Handling.Frame(record.car)
     record.teleport=(record.teleport or 0)+1
@@ -272,9 +289,9 @@ function Race:Snapshot(player)
     local car=record.car
     local length=session.route.length
     return {
-        id=session.id,key=session.key,name=session.route.data.name,state=session.state,
+        mode=session.mode,hp=record.hp,distance=car.s,id=session.id,key=session.key,name=session.mode or session.route.data.name,state=session.state,
         hunt=session.hunt,modCount=record.modCount,modTotal=session.hunt and #session.route.data.mods or 0,
-        mods=session.hunt and table.clone(record.mods) or nil,
+        finds=session.finds,mods=session.hunt and table.clone(record.mods) or nil,
         go=session.started,driver=record.id,total=#all,place=position,
         speed=math.floor(math.abs(car.speed)*1.52+.5),energy=math.floor(car.energy*100+.5),
         boost=car.boost>0,drift=car.drift,offroad=car.offroad,wrong=car.wrong>1.15,
@@ -346,21 +363,17 @@ end
 function Race:StepHunt(record,now)
     local route=record.session.route
     local car=record.car
-    for i,mod in ipairs(route.data.mods) do
-        if record.mods[i] or math.abs(Track.Delta(route,car.wrapped,route.length*mod.fraction))>=6.5
+    for i,mod in ipairs(record.session.finds) do
+        if record.mods[i] or math.abs(Track.Delta(route,car.wrapped,mod.distance))>=6.5
             or math.abs(car.lateral-mod.lane)>=4.8 then continue end
         record.mods[i]=true
         record.modCount+=1
-        local definition=Config.ById[mod.id]
-        local slot=definition.slot
-        if mod.tier>(record.tiers[slot] or 0) then
-            record.tiers[slot]=mod.tier
-            record.loadout[slot]=mod.id
-            car.tune=Config.Tune(record.loadout)
-            Kart.Replace(record.model,record.loadout)
-        end
+        local bonus=Config.FindBonus[mod.id]
+        record.loadout.finds[mod.id]=true
+        car.tune=Config.Tune(record.loadout)
+        Kart.Replace(record.model,record.loadout)
         car.energy=math.min(1,car.energy+.18)
-        self.callback.cue(record.player,"Mod",i,definition.name)
+        self.callback.cue(record.player,"Mod",i,bonus[1].."  + "..bonus[4])
     end
     if record.modCount==#route.data.mods or now>=record.session.started+Config.HuntDuration then
         record.finished=true
@@ -394,7 +407,12 @@ function Race:Step(session,dt,now)
     end
     local route=session.route
     for _,record in ipairs(session.racers) do
-        if record.finished or record.dropped or not record.model.Parent then continue end
+        if record.finished or record.dropped then continue end
+        if not record.model.Parent or not record.model.PrimaryPart or (record.player and (not record.seat or not record.seat.Parent)) then
+            record.dropped=true
+            self:Return(record)
+            continue
+        end
         if record.player and now>=(record.nextSeat or 0) then
             record.nextSeat=now+.8
             self:Attach(record.player)
@@ -403,11 +421,26 @@ function Race:Step(session,dt,now)
         if record.player then
             control=now-record.inputAt<.42 and record.control or neutral
         else
-            control=Handling.AI(record.car,route,record.pace,record.lane)
+            control=session.arena and neutral or Handling.AI(record.car,route,record.pace,record.lane)
         end
         local car=record.car
         local wasBoost=car.boost>0
-        Handling.Step(car,route,control,dt)
+        if session.arena then
+            local crossed=Arena.step(record,control,dt,now)
+            if record.hp and record.hp~=record.lastHealth then
+                record.lastHealth=record.hp
+                local label=record.model.NamePlate:FindFirstChildOfClass("TextLabel")
+                if label then
+                    label.Text=record.name.."   "..record.hp.."%"
+                    label.TextColor3=record.hp<=30 and Color3.fromRGB(255,105,76) or Color3.fromRGB(111,240,195)
+                end
+            end
+            if not wasBoost and car.boost>0 and record.player then self.callback.cue(record.player,"Boost") end
+            if crossed then self:Finish(record,now) end
+            if crossed then continue end
+        else
+            Handling.Step(car,route,control,dt)
+        end
 
         if now>=(record.nextAttr or 0) then
             record.nextAttr=now+.12
@@ -419,6 +452,7 @@ function Race:Step(session,dt,now)
             dust.Enabled=math.abs(car.speed)>24 and not car.air
             dust.Rate=car.drift and 34 or car.offroad and 23 or 11
         end
+        if session.arena then continue end
         if session.hunt then
             if self:StepHunt(record,now) then return end
         end
@@ -447,6 +481,18 @@ function Race:Step(session,dt,now)
         end
         if not session.hunt and Handling.Finished(car,route) then self:Finish(record,now) end
     end
+    if session.mode=="Derby" then
+        local human=session.racers[1]
+        local live=0
+        for _,r in ipairs(session.racers) do
+            if not r.player and not r.dropped then
+                if r.hp<=0 then r.dropped=true;r.model:Destroy() else live+=1 end
+            end
+        end
+        if human.dropped or human.hp<=0 then self:Review(session);return end
+        if live==0 then self:Finish(human,now)
+        elseif now>=session.started+90 then self:Review(session);return end
+    end
     if now>=session.started+Config.RaceTimeout or (session.cutoff and now>=session.cutoff) or not activePlayers(session) then
         self:Review(session)
     end
@@ -457,20 +503,26 @@ function Race:OnHeartbeat(dt)
     local now=clock()
     while self.acc>=STEP do
         self.acc-=STEP
-        for _,session in pairs(self.sessions) do self:Step(session,STEP,now) end
+        for _,session in pairs(self.sessions) do
+            local ok,err=pcall(self.Step,self,session,STEP,now)
+            if not ok then
+                warn("Race stopped, returning drivers to Bolt Bay",session.id,err)
+                self:Destroy(session)
+            end
+        end
     end
     for _,session in pairs(self.sessions) do
         if session.state=="Running" and now>=(session.nextPose or 0) then
             session.nextPose=now+POSE_INTERVAL-.002
             local batch={}
             for _,record in ipairs(session.racers) do
-                if record.dropped or not record.model.Parent then continue end
+                if record.dropped or not record.model.Parent or not record.model.PrimaryPart then continue end
                 local frame=Handling.Frame(record.car)
                 record.model.PrimaryPart.CFrame=frame
                 batch[record.id]={frame,record.car.speed,record.teleport or 0}
             end
             for _,record in ipairs(session.racers) do
-                if record.player and not record.dropped then poses:FireClient(record.player,session.id,now,batch) end
+                if record.player and self.byPlayer[record.player]==record then poses:FireClient(record.player,session.id,now,batch) end
             end
         end
         if now>=session.lastBroadcast then
@@ -481,3 +533,4 @@ function Race:OnHeartbeat(dt)
 end
 
 return Race
+

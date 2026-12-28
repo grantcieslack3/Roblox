@@ -105,3 +105,4 @@ function Track.Angle(dir) return math.atan2(-dir.X,-dir.Z) end
 function Track.AngleDiff(a,b) return (a-b+math.pi)%twoPi-math.pi end
 function Track.Forward(yaw) return Vector3.new(-math.sin(yaw),0,-math.cos(yaw)) end
 return Track
+

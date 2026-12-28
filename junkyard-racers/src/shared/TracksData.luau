@@ -881,7 +881,7 @@ return {
     },
     Hunt = {
         id="Hunt",
-        name="Scrap Hunt",
+        name="Scrap Sprint",
         tag="PICK • FIT • DRIVE",
         description="Drive over parts before the 60 seconds are up.",
         style="hunt",

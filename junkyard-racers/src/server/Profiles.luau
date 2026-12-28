@@ -17,6 +17,7 @@ end
 local function clean(value)
     value=type(value)=="table" and value or {}
     local writable={
+        goldCoins=number(value.goldCoins,0,100000000),
         scrap=number(value.scrap,Config.StartingScrap,100000000),
         tickets=number(value.tickets,Config.StartingTickets,100000),
         salvageKeys=number(value.salvageKeys,0,100000),
@@ -30,7 +31,7 @@ local function clean(value)
     for _,slot in ipairs(Config.Slots) do
         local owned=type(value.owned)=="table" and value.owned or {}
         for _,item in ipairs(Config.Parts[slot]) do
-            if not item.pass and owned[item.id]==true then writable.owned[item.id]=true end
+            if (item.gold or not item.pass) and owned[item.id]==true then writable.owned[item.id]=true end
         end
         writable.owned[Config.Starter[slot]]=true
         local chosen=type(value.equipped)=="table" and value.equipped[slot] or nil
@@ -41,6 +42,34 @@ local function clean(value)
         for _,id in ipairs(Config.TrackOrder) do
             local ms=number(value.bests[id],0,1800000)
             if ms>=3000 then writable.bests[id]=ms end
+        end
+    end
+    writable.upgrades={}
+    writable.collection={RoadGrip=1}
+    writable.mounts={}
+    writable.jobs={}
+    for key in pairs(Config.Goods) do
+        if type(value.upgrades)=="table" and value.upgrades[key]==true then writable.upgrades[key]=true end
+    end
+    for _,id in ipairs(Config.Salvage) do
+        local level=number(type(value.collection)=="table" and value.collection[id],0,7)
+        if level>0 then writable.collection[id]=level end
+    end
+    for _,id in ipairs(type(value.mounts)=="table" and value.mounts or {"RoadGrip"}) do
+        if writable.collection[id] and not table.find(writable.mounts,id) and #writable.mounts<3 then table.insert(writable.mounts,id) end
+    end
+    for _,k in {"day","week","dig","race","salvage","wins"} do
+        writable.jobs[k]=number(type(value.jobs)=="table" and value.jobs[k],0,10000000)
+    end
+    writable.stage=number(value.stage,0,#Config.Rivals)
+    writable.dug=number(value.dug,0,100000000)
+    writable.dim=value.dim==true
+    writable.trained=value.trained==true
+    if type(value.saved)=="table" then
+        writable.saved={}
+        for _,slot in ipairs(Config.Slots) do
+            local id=value.saved[slot]
+            writable.saved[slot]=Config.ById[id] and Config.ById[id].slot==slot and id or Config.Starter[slot]
         end
     end
     return writable
@@ -137,3 +166,4 @@ function Profiles.RedeemGoldKey(profile,id)
 end
 
 return Profiles
+

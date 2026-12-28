@@ -154,6 +154,14 @@ class Builder:
             group_prop(qp,"Color3","TextColor3",("R","G","B"),[x/255 for x in color])
             group_prop(qp,"UDim2","Position",("XS","XO","YS","YO"),(.05,0,y,0))
             group_prop(qp,"UDim2","Size",("XS","XO","YS","YO"),(.90,0,h,0))
+        # Two-tone enamel borders printed on the existing sign face.
+        for i,y in enumerate((.024,.944)):
+            trim=self.obj(surf,"Frame","Enamel border")
+            q=self.prop(trim)
+            property(q,"int","BorderSizePixel",0)
+            group_prop(q,"Color3","BackgroundColor3",("R","G","B"),tuple(v/255 for v in (accent or PALETTE["cream"])))
+            group_prop(q,"UDim2","Position",("XS","XO","YS","YO"),(.018,0,y,0))
+            group_prop(q,"UDim2","Size",("XS","XO","YS","YO"),(.964,0,.022,0))
         return body
 
 def curve(a,b,c,d,t):
@@ -693,6 +701,15 @@ def lobby(b,world,ws):
             b.block(root,"Fence rib",(1.8,8.4,.31),(side*84.18,4.2,z),rusty,"Metal")
     for z in (-82,72):
         b.block(root,"Retaining wall",(171,7.5,1.7),(0,3.7,z),color_steel,"Metal",True)
+    for side in (-1,1):
+        for dz in (31,53):
+            x=side*18
+            for i in range(-4,5):
+                b.block(root,"Painted caution slash",(.56,.025,1.45),(x+i*1.16,.399,dz),old_gold if i%2 else color_steel,"Ground",yaw=.46)
+        for dx in (-5,5):
+            at=(side*18+dx,.39,49)
+            bollard(b,root,at,old_gold)
+            site_lamp(b,root,add(at,(0,2.25,0)),(255,202,120),12,.86)
     spawn=b.part(ws,"SpawnLocation",(12,.26,9),(0,.4,39),PALETTE["cream"],solid=False,class_name="SpawnLocation",alpha=1)
     property(b.prop(spawn),"bool","Neutral",True)
     property(b.prop(spawn),"float","Duration",0)
@@ -702,7 +719,7 @@ def lobby(b,world,ws):
         b.beam(root,"Gate gantry brace",(x,4,19),(x,12,22),.53,old_gold)
         tire_stack(b,root,(x,.37,24),old_gold,2)
     b.beam(root,"Gate gantry",( -14,12.2,22),(14,12.2,22),.97,color_steel)
-    b.sign(root,"Yard entrance",(0,11.45,22.62),24,5.1,"JUNKYARD RACERS","WALK INTO A RACE BAY",math.pi,(255,214,134),185)
+    b.sign(root,"Yard entrance",(0,11.45,22.62),24,5.1,"JUNKYARD RACERS","RACE BAYS   /   IRON CIRCUIT",math.pi,(255,214,134),185)
     for side in (-1,1):
         for z in (13,-15,-37,-59):
             b.block(root,"Lane chevron",(3.9,.045,.39),(side*8,.386,z),old_gold,yaw=side*.59)
@@ -767,8 +784,20 @@ def lobby(b,world,ws):
     for dx in (-8,-4,0,4,8):
         b.cylinder(parts,"Hanging gear",2.03,.27,(x+dx,4.54,z-2.9),(140,133,107),"Metal")
         tire_stack(b,parts,(x+dx,.41,z-.6),old_gold,2)
-    b.sign(parts,"Shelf sign",(x,8.7,z-3.8),14.2,3.54,"PARTS & PAINT","CHANGE YOUR KART",math.pi,(164,237,204))
-    b.block(stations,"Garage",(1,1,1),(x,2.2,z+2),old_gold,alpha=1)
+    b.sign(parts,"Shelf sign",(x,8.7,z-3.8),14.2,3.54,"BOLT BAY CUSTOMS","INSPECT   /   UPGRADE",math.pi,(164,237,204))
+    # Personal display kart is client-side so every driver sees their own build.
+    b.cylinder(parts,"Turntable base",10,.60,(x,.74,z+5.7),color_steel,"Metal",True)
+    b.cylinder(parts,"Brass trim",9.75,.08,(x,1.065,z+5.7),old_gold,"Metal")
+    b.cylinder(parts,"Service deck",9.28,.15,(x,1.16,z+5.7),(69,69,63),"DiamondPlate",True)
+    for side in (-1,1):
+        xx=x+side*9
+        b.block(parts,"Tool chest",(4,3,2.6),(xx,1.91,z+4),(146,58,37),"Metal",True)
+        for j in range(4):
+            b.block(parts,"Drawer pull",(3,.14,.17),(xx,1+j*.62,z+5.36),color_steel,"Metal")
+        b.block(parts,"Service post",(.65,9,.65),(xx,4.9,z+2),old_gold,"Metal",True)
+        b.beam(parts,"Lamp boom",(xx,9,z+2),(x+side*4,9,z+5),.42,color_steel)
+        site_lamp(b,parts,(x+side*4,8.65,z+5),(255,220,169),14,1.45)
+    b.block(stations,"Garage",(1,1,1),(x,2.5,z+9),old_gold,alpha=1)
 
     x,z=-65,20
     salvage=b.folder(root,"Crate container")
@@ -818,7 +847,7 @@ def lobby(b,world,ws):
         b.beam(hunt,"Hunt gate post",(x+side*10,.34,z),(x+side*10,9,z),1.0,rusty,solid=True)
         tire_stack(b,hunt,(x+side*7,.39,z+3),old_gold,3)
     hazard(b,hunt,(x,.44,z-3.1),17)
-    b.sign(hunt,"Scrap Hunt sign",(x,8.72,z+.2),18,4.3,"SCRAP HUNT","60 SECONDS   •   FIND KART PARTS",0,(255,209,129))
+    b.sign(hunt,"Scrap Hunt sign",(x,8.72,z+.2),18,4.3,"SCRAP SPRINT","60 SECONDS   •   FIND KART PARTS",0,(255,209,129))
     b.block(stations,"Hunt",(1,1,1),(x,2.23,z-1.8),old_gold,alpha=1)
     crane=b.folder(root,"Magnet crane")
     for x in (-13,13):
@@ -1000,6 +1029,12 @@ def decorations(b,parent,layout):
     rng=random.Random({"desert":4137,"rail":340,"water":481,"hunt":122}[style])
     color=tuple(spec["color"])
     floor=-6
+    if style=="hunt":
+        for i,(dx,dz) in enumerate([(-72,-64),(31,-49),(-70,52),(95,-22)]):
+            at=add(origin,(dx,0,dz))
+            winch_rig(b,mark,at,.7*i,1.35)
+            for level in range(3):
+                wreck(b,mark,add(at,(13,1+level*3.1,3)),.17*level,[(144,71,48),(71,117,107),(196,147,65)][level],1.25)
     if style=="water":
         for j in range(6):
             p=add(origin,(-46+j*15,1,12))
@@ -1240,14 +1275,185 @@ def landscape(b,world):
     for i in range(25):
         angle=i*math.tau/25
         for band in range(3):
-            radius=1280+band*320+rng.uniform(-58,58)
+            radius=1530+band*310+rng.uniform(-58,58)
             x,z=math.cos(angle)*radius,math.sin(angle)*radius+70
             h=rng.uniform(30,82)+band*16
             size=(rng.uniform(130,275),h,rng.uniform(76,131))
             at=(x,-13+h*.25,z)
+            if -440<x<220 and z>1120: continue
             colors=((158,115,83),(165,123,89),(171,133,103))
             b.part(scene,"Weathered ridge",size,at,colors[band],"Slate",shape=0,frame=yaw_frame(at,angle+.42))
 
+
+def district(b,track,layout):
+    """Silhouette and trackside detail, with the same clearance for shortcuts."""
+    spec=layout.data
+    style=spec["style"]
+    points=layout.samples+(layout.shortcut()[2] if "cut" in spec else [])
+    x=spec["origin"][0]
+    z=min(p[2] for p in points)-84
+    if style=="water":  # put the beacon on the far shore
+        z=max(p[2] for p in points)+70
+    title,tag,paint={
+        "water":("TIDELOCK","PUMP STATION   /   03",(52,124,131)),
+        "rail":("RUST LINE","FREIGHT & FOUNDRY",(124,148,114)),
+        "desert":("RED MESA","ORE CRUSHING   /   01",(204,91,41)),
+        "hunt":("PICK & PULL","END OF LIFE VEHICLES",(204,151,54)),
+    }[style]
+    g=b.folder(track,title)
+    rust=(145,68,41); iron=(49,54,55); ivory=(255,224,151)
+    def at(a,y,c):return (x+a,y,z+c)
+    def panel(n,size,a,y,c,col,mat="Metal",yaw=0):
+        return b.block(g,n,size,at(a,y,c),col,mat,yaw=yaw)
+    def beam(a,d,t,col):
+        b.beam(g,"Truss",at(*a),at(*d),t,col)
+    panel("Concrete quay",(116,14,44),0,-5,0,(112,99,86),"Concrete")
+    for k in (-1,1):
+        panel("Corrugated works",(68,23,1),0,13,k*12,paint,"CorrodedMetal")
+        panel("End wall",(1,23,25),k*34,13,0,iron,"DiamondPlate")
+        for j in range(-32,33,4):
+            panel("Standing seam",(.38,22,.42),j,13,k*12.56,iron)
+            panel("Clerestory",(3.4,3,.24),j,19,k*12.6,ivory if j%12 else iron,"Neon" if j%12 else "Glass")
+        for j in (-21,0,21):
+            panel("Shutter",(13,12,.6),j,8,k*13,iron,"DiamondPlate")
+            for h in range(4,15,2):
+                panel("Galvanized slat",(13,.24,.3),j,h,k*13.4,(115,111,99))
+            panel("Loading lamp",(6,.34,.6),j,15,k*13.6,ivory,"Neon")
+        b.sign(g,"Maker mark",at(0,29,k*10),40,9,title,tag,math.pi if k==1 else 0,ivory,420)
+        for j in (-17,17):panel("Marquee post",(.74,8,.72),j,28,k*9.5,iron)
+    panel("Roof",(72,1.1,29),0,25,0,iron,"CorrodedMetal")
+    if style=="water":
+        for i in range(8):
+            b.cylinder(g,"Beacon drum",16-i*.85,6,at(44,5+i*6,0),rust if i%2 else ivory,"Concrete")
+        for h in (50,59): b.cylinder(g,"Lantern deck",15,1,at(44,h,0),iron,"DiamondPlate")
+        b.cylinder(g,"Fresnel lens",9,8,at(44,54.5,0),ivory,"Neon")
+        for j in range(8):
+            a=j*math.pi/4
+            panel("Lens mullion",(.52,9,.52),44+5*math.sin(a),54.5,5*math.cos(a),iron)
+        b.cylinder(g,"Beacon cap",10,3,at(44,61,0),rust,"Metal")
+        for j in (-22,0,22):
+            b.cylinder(g,"Water tank",16,12,at(j,31,0),paint,"CorrodedMetal")
+            for h in (27,35,37):b.cylinder(g,"Tank band",16.6,.6,at(j,h,0),iron,"Metal")
+    elif style=="rail":
+        for j in (-44,43):
+            b.cylinder(g,"Kiln stack",9,54,at(j,29,0),rust,"Brick")
+            for h in range(38,56,6):b.cylinder(g,"Stack band",9.3,2,at(j,h,0),ivory,"Concrete")
+            b.cylinder(g,"Stack rim",10,1,at(j,56,0),iron,"Metal")
+            b.cylinder(g,"Signal",1,.9,at(j,57,0),(255,75,37),"Neon")
+        for i in range(4):
+            j=-39+i*26
+            panel("Boxcar",(24,8,7),j,8,18,[paint,rust,iron,paint][i],"CorrodedMetal")
+            panel("Freight door",(9,7,.4),j,8,21.6,iron,"DiamondPlate")
+            for k in (-1,1):panel("Truck",(5,2,6),j+k*8,3,18,iron)
+        panel("Siding",(110,.3,6),0,2.1,18,iron)
+    elif style=="desert":
+        for j in (-47,46):
+            for k in (-1,1):
+                beam((j+k*7,2,0),(j+k*4,46,0),1.8,iron)
+                for h in range(4,40,9):beam((j+k*5,h,0),(j-k*5,h+9,0),.82,rust)
+            for i in range(5):panel("Ore hopper",(10+i*3,3,12+i*2),j,41+i*3,0,paint if i%2 else rust,"CorrodedMetal")
+            beam((j,39,0),(0,26,0),3,iron)
+            beam((j,42,0),(0,29,0),.7,ivory)
+    else:
+        for j in (-45,45):
+            panel("Crane mast",(4,45,5),j,24,0,paint,"DiamondPlate")
+            panel("Crane cabin",(10,8,7),j,42,4,paint)
+            panel("Cab glass",(8,5,1),j,42,7.6,iron,"Glass")
+        for h in (46,53):panel("Bridge rail",(104,2,5),0,h,0,paint)
+        for j in range(-50,50,10):beam((j,46,0),(j+10,53,0),.9,iron)
+        for j in (-23,23):
+            beam((j,46,0),(j,38,0),.36,iron)
+            b.cylinder(g,"Magnet",12,2,at(j,37,0),rust,"Metal")
+            wreck(b,g,at(j,32,0),.36,paint,1.25)
+    def clear(p):
+        return min(math.hypot(p[0]-q[0],p[2]-q[2]) for q in points)
+    assert clear((x,0,z))>65
+    for i in range(12):
+        side=(-1)**i
+        p,f,right=layout.at((i+.5)/12,side*(spec["width"]/2+12))
+        if clear(p)<spec["width"]/2+10:continue
+        yaw=math.atan2(-f[0],-f[2])
+        for k in (-1,1):
+            b.block(g,"Salvaged guardrail post",(.58,7,.58),add(add(p,mul(f,k*4)),(0,-1,0)),iron,"CorrodedMetal",yaw=yaw)
+        for h in (1,2):
+            b.block(g,"District guardrail",(.48,.83,11),add(p,(0,h,0)),paint if h==2 else iron,"DiamondPlate",yaw=yaw)
+        for k in (-4,0,4):
+            b.block(g,"Reflector",(.55,.47,.7),add(add(p,mul(f,k)),(0,2,0)),ivory,"Neon",yaw=yaw)
+
+def event_yards(b,scenery):
+    ring=b.folder(scenery,"The Breaker • demolition derby")
+    asphalt=(61,56,50)
+    orange=(214,104,42)
+    iron=(66,72,73)
+    ivory=(246,208,144)
+    b.block(ring,"Breaker apron",(140,2,140),(0,4,1740),asphalt,"Asphalt",True)
+    for i in range(48):
+        a=i*math.tau/48
+        for radius in (17,48):
+            b.block(ring,"Scuffed ring",(radius*.123,.04,.44),(math.sin(a)*radius,5.035,1740+math.cos(a)*radius),ivory,"Ground",yaw=a)
+    for side in (-1,1):
+        for j in range(-60,61,12):
+            for x,z,yaw in ((side*66,j,0),(j,side*66,math.pi/2)):
+                b.block(ring,"Impact block",(4,4,11.9),(x,7,1740+z),orange if j%24 else iron,"Concrete",True,yaw)
+                b.block(ring,"Warning tape",(4.1,.55,11.95),(x,8.3,1740+z),ivory,"Metal",yaw=yaw)
+            if j%24:
+                tire_stack(b,ring,(side*69,5,1740+j),iron,4)
+                wreck(b,ring,(j,6,1740+side*75),.34,orange,1.3)
+        b.sign(ring,"Derby board",(0,15,1740+side*67),42,9,"THE BREAKER","LAST ENGINE RUNNING",math.pi if side<0 else 0,ivory)
+        for k in (-1,1):
+            x,z=side*65,1740+k*65
+            b.block(ring,"Tower",(2,27,2),(x,18,z),iron,"DiamondPlate")
+            for offset in (-3,0,3):
+                b.block(ring,"Floodlight",(2.8,2,2),(x+offset,31,z),ivory,"Neon")
+        # Banked salvage stands behind the impact blocks.
+        for j in range(6):
+            x=side*(77+j*3)
+            b.block(ring,"Bleacher riser",(3,16+j*2,98),(x,j-1,1740),iron,"Concrete")
+            b.block(ring,"Bench",(2.4,.5,98),(x,7.25+j*2,1740),orange if j%2 else ivory,"Wood")
+        for j in range(-48,49,16):
+            b.beam(ring,"Awning column",(side*95,2,1740+j),(side*95,29,1740+j),1,iron)
+            b.beam(ring,"Bracket",(side*95,19,1740+j),(side*78,29,1740+j),.65,orange)
+            b.block(ring,"Tin canopy",(23,.65,15.8),(side*85,29,1740+j),iron if j%32 else orange,"CorrodedMetal")
+        for j in (-34,0,34):
+            b.sign(ring,"Sponsor",(side*71,11,1740+j),22,5,("AXEL'S AUTO","THE BREAKER","BOLT BAY")[j//34+1],"SALVAGE   /   REBUILD",side*math.pi/2,ivory)
+    drag=b.folder(scenery,"Rivet Run • drag strip")
+    b.block(drag,"Launch straight",(40,2,700),(-230,4,1640),asphalt,"Asphalt",True)
+    for i in range(66):
+        z=1960-i*10
+        b.block(drag,"Divider",(.45,.03,5),(-230,5.04,z),ivory)
+        for side in (-1,1):
+            x=-230+side*16
+            b.block(drag,"Strip wall",(1,2,10),(x,6,z),iron if i%2 else orange,"Concrete",True)
+            if i%5==0:
+                b.block(drag,"Lamp post",(.45,14,.45),(x,12,z),iron,"Metal")
+                b.block(drag,"Track light",(3,.5,1),(x,19,z),ivory,"Neon")
+                container(b,drag,(x+side*13,5,z),23,8,9,iron if i%2 else orange,0)
+    for i in range(1,6):
+        for side in (-1,1):
+            z=1940-i*100
+            x=-230+side*19
+            b.block(drag,"Distance post",(.7,8,.7),(x,9,z),iron,"Metal")
+            b.sign(drag,"Distance marker",(x,12,z),8,3,str(600-100*i),"TO FINISH",math.pi,ivory)
+    for side in (-1,1):
+        for lane in (-1,1):
+            for j in range(9):
+                b.block(drag,"Scuffed racing line",(.84,.012,46),(-230+side*6+lane*2,5.014,1890-j*62),(47+j,44+j,40+j),"Rubber",yaw=.004*math.sin(j),alpha=.32)
+        for z in (1885,1375):
+            x=-230+side*43
+            b.block(drag,"Control tower",(14,31,18),(x,5,z),iron,"Brick")
+            b.block(drag,"Timing booth",(17,7,21),(x,24,z),orange,"CorrodedMetal")
+            b.block(drag,"Timing glass",(17.3,3.5,21.3),(x,25,z),(53,86,97),"Glass")
+            b.block(drag,"Roof",(19,.7,23),(x,28,z),iron,"DiamondPlate")
+            b.block(drag,"Antenna",(.34,9,.34),(x,32,z),ivory,"Metal")
+            b.block(drag,"Beacon",(.72,.8,.72),(x,36.6,z),(255,63,27),"Neon")
+    for z,title,detail in ((1940,"RIVET RUN","600 STUDS   /   LAUNCH"),(1340,"FINISH","BOLT BAY TIMING CO.")):
+        for k in (-1,1):
+            b.block(drag,"Timing tower",(1.4,17,2),(-230+14*k,13,z),orange,"DiamondPlate")
+            b.block(drag,"Burnout marks",(2,.026,24),(-230+k*6,5.02,z+2),(34,31,32),"Rubber")
+        b.sign(drag,"Track sign",(-230,19,z),29,6,title,detail,math.pi,ivory)
+        for i in range(28):
+            for j in range(2):
+                b.block(drag,"Checker",(1,.04,1),(-243.5+i,5.07,z+j),ivory if (i+j)%2 else iron)
 
 def make_world(b,layouts):
     ws=b.obj(b.doc,"Workspace","Workspace")
@@ -1255,11 +1461,13 @@ def make_world(b,layouts):
     scenery=b.folder(ws,"JunkyardWorld")
     landscape(b,scenery)
     lobby(b,scenery,ws)
+    event_yards(b,scenery)
     track_root=b.folder(scenery,"Tracks")
     for layout in layouts:
         track=b.folder(track_root,layout.data["id"])
         road(b,track,layout)
         gate(b,track,layout)
+        district(b,track,layout)
         decorations(b,track,layout)
         pickups(b,track,layout)
         stunt_routes(b,track,layout)
@@ -1304,7 +1512,7 @@ def make_scripts(b):
 def main():
     parser=argparse.ArgumentParser(description="Build the Junkyard Racers Roblox Studio place.")
     parser.add_argument("--output",type=Path,default=Path.cwd()/"outputs",help="Directory for the generated place file")
-    parser.add_argument("--filename",default="Junkyard-Racers-Salvage-Exchange.rbxlx",help="Name of the generated Roblox place")
+    parser.add_argument("--filename",default="Iron-Hollow.rbxlx",help="Name of the generated Roblox place")
     args=parser.parse_args()
     output_dir=args.output
     output_dir.mkdir(parents=True,exist_ok=True)
@@ -1321,3 +1529,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

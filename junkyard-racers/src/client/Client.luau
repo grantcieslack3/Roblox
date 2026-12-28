@@ -7,6 +7,7 @@ local SoundService=game:GetService("SoundService")
 local player=Players.LocalPlayer
 local storage=ReplicatedStorage:WaitForChild("Junkyard")
 local Config=require(storage:WaitForChild("Config"))
+local Workshop=require(script.Parent:WaitForChild("Workshop"))
 local Interface=require(script.Parent:WaitForChild("Interface"))
 local action=storage:WaitForChild("Action")
 local stateEvent=storage:WaitForChild("State")
@@ -210,6 +211,16 @@ local function switchDrive(enabled)
     end
 end
 
+-- Rebind the camera if a fallback respawn replaced the old Humanoid.
+player.CharacterAdded:Connect(function(character)
+    local h=character:WaitForChild("Humanoid",8)
+    if h and player.Character==character and not riding and workspace.CurrentCamera then
+        workspace.CurrentCamera.CameraSubject=h
+        workspace.CurrentCamera.CameraType=Enum.CameraType.Custom
+        if controls then controls:Enable() end
+    end
+end)
+
 local lastGate
 local function showGate(index)
     if lastGate==index then return end
@@ -228,21 +239,32 @@ local function showGate(index)
 end
 showGate(0)
 
+local lastUpdate=os.clock()
 local function apply(packet,message,screen,reveal)
     if not packet then return end
     if packet.status~="Ready" and state.status=="Ready" then return end
+    if packet.status=="Ready" and state.status~="Ready" and not packet.trained and not packet.race and not packet.room then screen="Tour" end
+    lastUpdate=os.clock()
     state=packet
     showGate(not state.race and state.bay and state.bay.index or 0)
     switchDrive(state.race~=nil)
     ui:Apply(packet,message,screen,reveal)
-    if state.race and state.race.hunt then
-        for i,found in ipairs(state.race.mods) do
-            if found then markTrack(state.race.key,i,"Mod ") end
-        end
-    end
+    Workshop.Apply(packet)
 end
 
 stateEvent.OnClientEvent:Connect(apply)
+-- Recover a stale race camera or return overlay without overwriting a newer event.
+task.spawn(function()
+    while task.wait(2) do
+        if (state.race or state.returning) and os.clock()-lastUpdate>3 then
+            local previous=state
+            local ok,packet=pcall(function()return getState:InvokeServer()end)
+            if ok and state==previous and packet and packet.status=="Ready" then
+                apply(packet)
+            end
+        end
+    end
+end)
 task.spawn(function()
     for _=1,3 do
         local ok,packet=pcall(function() return getState:InvokeServer() end)
@@ -257,7 +279,6 @@ cue.OnClientEvent:Connect(function(kind,value,label)
         if state.race then markTrack(state.race.key,value,"Scrap ") end
         play("Scrap",.22,1.38)
     elseif kind=="Mod" then
-        if state.race then markTrack(state.race.key,value,"Mod ") end
         ui:Notice("Picked up "..label)
         play("Select",.20,1.24)
     elseif kind=="Go" then play("Start",.19,1.40)
@@ -367,6 +388,7 @@ RunService:BindToRenderStep("JunkyardKarts",Enum.RenderPriority.Camera.Value-1,f
     local r=model and model.PrimaryPart
     if r and camera then
         local goal=targetFrame or r.CFrame
+        if race.hunt then Workshop.Draw(race,goal.Position,worldClock) end
         local snap=lastFrame and (lastFrame.Position-goal.Position).Magnitude>17
         lastFrame=lastFrame and not snap and lastFrame:Lerp(goal,1-math.exp(-dt*28)) or goal
         if snap then cameraPos,cameraFocus=nil,nil end
@@ -402,3 +424,4 @@ RunService:BindToRenderStep("JunkyardKarts",Enum.RenderPriority.Camera.Value-1,f
         drive:FireServer(t,s,d,b)
     end
 end)
+

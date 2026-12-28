@@ -14,7 +14,7 @@ local amber,teal,blue,rose=rgb(249,179,84),rgb(110,235,191),rgb(123,190,255),rgb
 local white=rgb(251,252,244)
 local center=Enum.TextXAlignment.Center
 local right=Enum.TextXAlignment.Right
-local headings={Build="Build a kart",Built="Build a kart",Garage="Parts & paint",Crates="Race crates",Shop="Paint shop",Hunt="Scrap hunt"}
+local headings={Mack="Mack’s supply counter",Events="Iron circuit",Jobs="Shift log",Parts="Recovered parts",Tour="Welcome to Bolt Bay",Build="Build a kart",Built="Build a kart",Garage="Bolt Bay Customs",Crates="Race crates",Shop="Paint shop",Hunt="Scrap sprint"}
 local icons={Frame="FRAME",Engine="ENGINE",Tires="TIRES",Paint="PAINT",Trail="TRAIL"}
 
 local function make(class,parent,props)
@@ -135,7 +135,11 @@ function UI.new(player,onAction,playSound)
     self.root=root
     self.brand=box(root,"Brand",UDim2.fromOffset(12,9),UDim2.new(.52,0,0,65),ink,edge)
     limit(self.brand,305,65)
-    local flag=text(self.brand,"BOLT BAY  /  GARAGE",UDim2.fromOffset(11,7),UDim2.new(1,-22,0,14),10,true,amber)
+    local flag=text(self.brand,"BOLT BAY   //   SALVAGE DIVISION",UDim2.fromOffset(11,7),UDim2.new(1,-22,0,14),10,true,amber)
+    for i=1,4 do
+        make("Frame",self.brand,{Position=UDim2.new(1,-10-i*8,0,8),Size=UDim2.fromOffset(4,13),Rotation=24,BackgroundColor3=amber,BorderSizePixel=0})
+    end
+    flag.Size=UDim2.new(1,-61,0,14)
     self.brandText=text(self.brand,"JUNKYARD RACERS",UDim2.fromOffset(10,23),UDim2.new(1,-18,0,32),23,true,white)
     self.brandText.TextScaled=true
     make("UITextSizeConstraint",self.brandText,{MinTextSize=10,MaxTextSize=25})
@@ -151,10 +155,14 @@ function UI.new(player,onAction,playSound)
         amount.TextScaled=true
         make("UITextSizeConstraint",amount,{MinTextSize=8,MaxTextSize=15})
     end
+    self.brandGold=text(self.purse,"",UDim2.new(0,0,1,4),UDim2.new(1,0,0,24),12,true,amber,center)
+    self.brandGold.BackgroundTransparency=.06
+    self.brandGold.BackgroundColor3=ink
+    round(self.brandGold,7,edge)
     self.guide=box(root,"YardGuide",UDim2.new(.5,0,1,-14),UDim2.new(.90,0,0,40),ink,edge)
     self.guide.AnchorPoint=Vector2.new(.5,1)
     limit(self.guide,542,40)
-    self.guideText=text(self.guide,"Walk into a race bay or try the Scrap Hunt gate.",UDim2.fromOffset(7,1),
+    self.guideText=text(self.guide,"Visit Bolt Bay Customs to upgrade your kart or try Scrap Sprint behind spawn.",UDim2.fromOffset(7,1),
         UDim2.new(1,-14,1,-2),14,true,paper,center)
     self.guideText.TextWrapped=true
 
@@ -208,6 +216,18 @@ function UI.new(player,onAction,playSound)
     self.recover.AnchorPoint=Vector2.new(.5,1)
     self.recover.Visible=false
     self.recover.Activated:Connect(function() self.action("BackToLobby") end)
+    self.nav=make("Frame",root,{Position=UDim2.fromOffset(10,84),Size=UDim2.new(.31,0,.53,0),BackgroundTransparency=1})
+    limit(self.nav,162,300)
+    self.navButtons={}
+    for i,label in {"MY GARAGE","PARTS  /  DIG","MACK  /  SHOP","EVENTS","JOBS","TUTORIAL"} do
+        local b=button(self.nav,"Nav"..i,label,UDim2.new(0,0,(i-1)/6,0),UDim2.new(1,0,1/6,-5),i==1 and amber or i==2 and teal or ink,i<=2 and ink or paper)
+        self.navButtons[i]=b
+        b.Activated:Connect(function()
+            if i==1 then self.action("Yard",self.data.room and "Home" or "Personal")
+            elseif i==6 and self.data.room=="Garage" then self:Show("Garage")
+            else self:Show(({"","Parts","Mack","Events","Jobs","Tour"})[i]) end
+        end)
+    end
     self:BuildRace(root)
     self:Layout()
     UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function() self:Layout() end)
@@ -231,6 +251,9 @@ end
 
 function UI:Show(page)
     if self.data.status~="Ready" or self.data.race then return end
+    self.tryPart,self.angle=nil,nil
+    self.nav.Visible=false
+    self.pendingBuy=nil
     self.page=page
     self.preview=nil
     self.panel.Visible=true
@@ -243,6 +266,7 @@ end
 
 function UI:Close()
     if self.page=="Build" then self.action("EndBuild") end
+    self.pendingBuy=nil
     self.page=nil
     self.preview=nil
     self.panel.Visible=false
@@ -355,9 +379,11 @@ end
 function UI:ShowResults(race)
     self.result.Visible=true
     local reward=race.reward or {}
-    self.resultTitle.Text=race.hunt and "SCRAP HUNT COMPLETE" or race.finished and ("FINISHED  /  #"..race.place) or "CHECKERED FLAG"
+    self.resultTitle.Text=race.hunt and "SCRAP SPRINT COMPLETE" or race.finished and ("FINISHED  /  #"..race.place) or "CHECKERED FLAG"
+    if race.mode=="Derby" then self.resultTitle.Text=race.finished and "LAST KART RUNNING" or "DERBY OVER" end
+    if race.mode=="Rival" then self.resultTitle.Text=race.finished and race.place==1 and "RIVAL BEATEN" or "REMATCH READY" end
     if race.hunt then
-        self.resultDetail.Text=("%d / %d parts found  •  +%d scrap"):format(race.modCount,race.modTotal,reward.scrap or 0)
+        self.resultDetail.Text=("%d / %d parts  •  +%d scrap  •  +%d Gold"):format(race.modCount,race.modTotal,reward.scrap or 0,reward.gold or 0)
         local signature=race.id..":"..tostring(reward.kit~=nil)
         if self.resultStamp==signature then return end
         self.resultStamp=signature
@@ -374,6 +400,7 @@ function UI:ShowResults(race)
         return
     end
     self.resultDetail.Text=(" +%s scrap  ·  +%s tickets %s"):format(fmt(reward.scrap),fmt(reward.tickets),reward.best and " ·  PERSONAL BEST" or "")
+    if reward.finish then self.resultDetail.Text..="  ·  +"..(reward.gold or 15).." Gold" end
     if (reward.salvageKeys or 0)>0 then self.resultDetail.Text=self.resultDetail.Text.."  ·  +1 Salvage Key" end
     local signature=race.id..":"..tostring(reward.scrap)
     if self.resultStamp==signature then return end
@@ -396,11 +423,11 @@ local buildGroups={
 
 function UI:RenderHunt()
     local intro=self:Row("HuntKart",176,slateLight)
-    artView(intro,Config.HuntStarter,UDim2.fromOffset(7,6),UDim2.new(1,-14,0,113))
-    local instructions=text(intro,"Drive over parts to snap them onto your kart.",UDim2.fromOffset(8,121),UDim2.new(1,-16,0,46),14,true,paper,center)
+    artView(intro,self.data.equipped,UDim2.fromOffset(7,6),UDim2.new(1,-14,0,113))
+    local instructions=text(intro,"Follow the mint line. Drive over parts for Gold and upgrades that last through your next race.",UDim2.fromOffset(8,121),UDim2.new(1,-16,0,46),14,true,paper,center)
     instructions.TextWrapped=true
     local row=self:Row("StartHunt",63)
-    button(row,"GoHunt","START 60-SECOND HUNT",UDim2.fromOffset(8,8),UDim2.new(1,-16,0,47),amber)
+    button(row,"GoHunt","START 60-SECOND SPRINT",UDim2.fromOffset(8,8),UDim2.new(1,-16,0,47),amber)
         .Activated:Connect(function() self.action("StartHunt") end)
 end
 
@@ -480,24 +507,176 @@ function UI:UpdateBay(bay)
     self.bayCount.Text=("%d %s%s"):format(count,count==1 and "driver" or "drivers",
         fill>0 and (" + %d bots"):format(fill) or "")
     if bay.host then
-        self.bayHost.Text=self.data.kit and "Your Scrap Hunt kart is ready." or "Gate closed. Start or leave."
+        self.bayHost.Text=self.data.kit and "Your Scrap Sprint kart is ready." or "Gate closed. Start or leave."
     else
         self.bayHost.Text=bay.members[1].name.." is hosting."
     end
     self.bayStart.Visible=bay.host
 end
 
+function UI:RenderYard()
+    local d=self.data
+    local function card(title,desc,tint)
+        local row=self:Row(title,79)
+        local h,n=self:Copy(row,title,desc)
+        h.TextColor3=tint or amber
+        n.TextWrapped=true
+        n.Size=UDim2.new(1,-20,0,46)
+    end
+    local function choose(label,fn,color)
+        local row=self:Row(label,49)
+        button(row,"Open",label,UDim2.fromOffset(5,4),UDim2.new(1,-10,1,-8),color or amber).Activated:Connect(fn)
+    end
+    local function go(action)
+        return function()self:Close();self.action("Yard",action)end
+    end
+    if self.page=="Tour" then
+        card("01   /   Mack • Master mechanic","Start with a free grip tire mounted. Open Parts to swap it. Buy two more mounts from me when you have enough Gold or scrap.")
+        card("02   /   Dig in Iron Hollow","Enter on foot. Follow the mint line and hold Dig beside a pile. You have 100 seconds. Better parts save automatically. Duplicates pay scrap.",teal)
+        card("03   /   Make it yours","MY GARAGE takes you to your bay. Use Tune to test a build. Open Mack for tools, decorations and the detector.")
+        card("04   /   Beat the crew","Walk into a numbered race bay, or open Events to challenge rivals. The Scrap Sprint gate behind spawn offers temporary race boosts.",teal)
+        choose("OPEN PARTS   /   START TRAINING",function()self.action("Yard","Tour")end)
+    elseif self.page=="Parts" then
+        local cap=Config.Capacity(d)
+        card(("MOUNTS   /   %d of %d"):format(#d.mounts,cap),"Choose parts before digging. Each rarity adds 25% of the base bonus. Your best copy stays in your collection.")
+        choose("IRON HOLLOW   /   START DIGGING   •   100s",go("Dig"),teal)
+        local colors={paper,teal,rgb(113,192,255),rgb(204,151,255),amber,rose,rgb(255,231,121)}
+        for _,id in ipairs(Config.Salvage) do
+            local level=d.collection[id]
+            local info=Config.FindBonus[id]
+            local row=self:Row(id,74)
+            local tint=level and colors[level] or muted
+            picture(row,Config.ById[id].slot,UDim2.fromOffset(4,8),UDim2.fromOffset(51,54),tint)
+            local title=text(row,info[1],UDim2.fromOffset(60,4),UDim2.new(1,-151,0,25),14,true,tint)
+            title.TextScaled=true
+            make("UITextSizeConstraint",title,{MaxTextSize=15})
+            local desc=level and Config.Grades[level].." • +"..string.format("%.3g",info[3]*(1+.25*(level-1))).." "..info[4] or "Find in a pile"
+            text(row,desc,UDim2.fromOffset(60,30),UDim2.new(1,-151,0,36),12,false,paper).TextWrapped=true
+            if level then
+                local equipped=table.find(d.mounts,id)
+                button(row,"Mount",equipped and "REMOVE" or "FIT",UDim2.new(1,-84,0,17),UDim2.fromOffset(76,38),equipped and teal or amber)
+                    .Activated:Connect(function()self.action("Yard","Mount",id)end)
+            end
+        end
+        choose("MACK   /   MOUNTS & TOOLS",function()self:Show("Mack")end)
+        card("Salvage ledger","Common 44% • Uncommon 26% • Rare 16% • Epic 8.5% • Legendary 4% • Mythic 1.3% • Secret 0.2% of non-empty piles.")
+    elseif self.page=="Mack" then
+        card("MACK   /   "..fmt(d.goldCoins).." GOLD   •   "..fmt(d.scrap).." SCRAP","Tap a price twice to confirm. Upgrades are permanent. Your best shovel equips automatically.",teal)
+        for _,item in ipairs(Config.Stock) do
+            local key=item[1]
+            local has=d.upgrades[key]
+            local robux=d.shop and Config.Shop[key] and Config.Shop[key].id>0
+            local locked=key=="Slot3" and not d.upgrades.Slot2
+            local row=self:Row(key,(has or locked) and 80 or 122)
+            local title,desc=self:Copy(row,item[2]..(has and "   /   OWNED" or locked and "   /   LOCKED" or ""),item[6])
+            title.TextColor3=has and teal or amber
+            desc.TextWrapped=true
+            desc.Size=UDim2.new(1,-20,0,43)
+            if not has and not locked then
+                local width=robux and 1/3 or .5
+                for i,currency in ipairs({"Gold","Scrap"}) do
+                    local price=item[i+2]
+                    local balance=i==1 and d.goldCoins or d.scrap
+                    local label=fmt(price).." "..currency
+                    local buy=button(row,currency,label,UDim2.new((i-1)*width,5,0,77),UDim2.new(width,-10,0,37),
+                        balance<price and slateLight or i==1 and amber or teal,balance<price and muted or ink)
+                    buy.Activated:Connect(function()
+                        if balance<price then self:Notice("Need "..fmt(price-balance).." more "..currency);return end
+                        if self.pendingBuy==buy then
+                            self.pendingBuy=nil
+                            buy.Text=label
+                            self.action("Yard",currency,key)
+                            return
+                        end
+                        if self.pendingBuy then self.pendingBuy.Text=self.pendingLabel end
+                        self.pendingBuy=buy
+                        self.pendingLabel=label
+                        buy.Text="CONFIRM  "..label
+                        task.delay(4,function()
+                            if self.pendingBuy==buy then self.pendingBuy=nil;buy.Text=label end
+                        end)
+                    end)
+                end
+                if robux then
+                    button(row,"Pass","ROBUX  ›",UDim2.new(2/3,5,0,77),UDim2.new(width,-10,0,37),slateLight,paper)
+                        .Activated:Connect(function()self.action("BuyPass",key)end)
+                end
+            end
+        end
+        choose("PREMIUM PAINTS",function()self:Show("Shop")end)
+    elseif self.page=="Events" then
+        choose("DRAG STRIP   /   600 STUDS",go("Drag"))
+        choose("DEMOLITION DERBY   /   3 BOTS",go("Derby"),teal)
+        card("Last kart running","Hit the side of a rival with your bumper to deal more damage. Survive and wreck all three opponents in 90 seconds.")
+        for i,r in ipairs(Config.Rivals) do
+            local row=self:Row(r[1],112)
+            local kit=table.clone(Config.Starter)
+            kit.Frame,kit.Paint,kit.monster,kit.Tires=r[4],r[5],i==4,"MudLugs"
+            artView(row,kit,UDim2.fromOffset(5,6),UDim2.new(.35,-8,1,-12))
+            local note=r[1].."  /  "..r[2].."\n"..Config.Tracks[r[3]].name.."   •   +"..r[7].." Gold"
+            text(row,note,UDim2.new(.35,4,0,2),UDim2.new(.65,-10,0,63),13,true,paper).TextWrapped=true
+            local ready=i==math.min(4,d.stage+1)
+            local b=button(row,"Rival",i<=d.stage and (ready and "REMATCH" or "BEATEN") or ready and "CHALLENGE" or "LOCKED",UDim2.new(.35,4,0,68),UDim2.new(.65,-10,0,36),ready and amber or slateLight,ready and ink or muted)
+            if ready then b.Activated:Connect(go("Rival")) end
+        end
+        card("Crew ladder","Beat each driver to unlock the next. First wins pay bonus Gold. Bruno drives the Scrap Titan monster truck.")
+    else
+        local j=d.jobs
+        card("SHIFT LOG   /   "..fmt(d.goldCoins).." GOLD","Gold is paid automatically. Daily jobs reset at midnight UTC. Weekly jobs reset on Monday.",teal)
+        for _,job in {{"DAILY","Dig piles",j.dig,5,30},{"DAILY","Finish races",j.race,2,35},{"WEEKLY","Dig piles",j.salvage,45,170},{"WEEKLY","Win races",j.wins,5,200}} do
+            local row=self:Row(job[2],73)
+            local pct=math.min(1,job[3]/job[4])
+            self:Copy(row,job[1].."   /   "..job[2],math.min(job[3],job[4]).." / "..job[4].."    •    +"..job[5].." Gold"..(pct==1 and "   PAID" or ""))
+            line(row,0,.90,pct,.08,teal)
+        end
+        choose("SHOW TUTORIAL",function()self:Show("Tour")end)
+    end
+end
+
 function UI:RenderGarage()
     local d=self.data
-    local hero=self:Row("Kart",195,slateLight)
-    self.preview=artView(hero,d.equipped,UDim2.fromOffset(7,7),UDim2.new(1,-14,0,133))
-    local tune=Config.Tune(d.equipped)
+    local build=table.clone(d.equipped)
+    local trial=self.tryPart and Config.ById[self.tryPart]
+    if trial and trial.slot==self.slot and build[self.slot]~=trial.id then
+        build[self.slot]=trial.id
+    else
+        trial=nil
+    end
+    local banner=self:Row("Build sheet",40)
+    local title=trial and "TEST FIT  /  "..trial.name or Config.ById[build.Frame].name.."  /  EQUIPPED"
+    text(banner,title,UDim2.fromOffset(8,2),UDim2.new(1,-104,1,-4),13,true,teal)
+    text(banner,fmt(d.goldCoins).." GOLD",UDim2.new(1,-96,0,2),UDim2.new(0,88,1,-4),13,true,amber,right)
+    local hero=self:Row("Kart",214,slateLight)
+    self.preview=artView(hero,build,UDim2.fromOffset(7,7),UDim2.new(1,-14,0,133))
+    for _,side in {-1,1} do
+        button(hero,"Turn",side<0 and "‹" or "›",UDim2.new(side<0 and 0 or 1,side<0 and 12 or -48,0,56),UDim2.fromOffset(36,38),slate,paper)
+            .Activated:Connect(function()
+                self.angle=(self.angle or workspace:GetServerTimeNow()*.43)+side*math.pi/4
+            end)
+    end
+    local tune=Config.Tune(build)
+    local base=Config.Tune(d.equipped)
+    local change=trial and ("Speed %+.0f   Accel %+.0f   Steering %+.2f"):format((tune.speed-base.speed)*1.52,tune.accel-base.accel,tune.steer-base.steer)
+        or (d.kit and "Sprint upgrades ready for the next race" or "Earn Gold in Scrap Sprint and races")
+    text(hero,change,UDim2.fromOffset(4,188),UDim2.new(1,-8,0,22),12,true,paper,center)
     local stats={"TOP SPEED","ACCEL","STEERING"}
     local values={("%d km/h"):format(math.floor(tune.speed*1.52+.5)),("%d"):format(tune.accel),("%.2f"):format(tune.steer)}
     for i,label in ipairs(stats) do
         local left=(i-1)/3
         text(hero,label,UDim2.new(left,4,0,145),UDim2.new(1/3,-8,0,15),10,true,muted,center)
         text(hero,values[i],UDim2.new(left,4,0,164),UDim2.new(1/3,-8,0,23),15,true,i==1 and amber or teal,center)
+    end
+    if d.upgrades.Signs then
+        local lighting=self:Row("Lighting",46)
+        button(lighting,"Lighting","TOGGLE NEON & CHECKER WALL",UDim2.fromOffset(6,4),UDim2.new(1,-12,0,38),teal)
+            .Activated:Connect(function()self.action("Yard","Lights")end)
+    end
+    if d.upgrades.Rack then
+        local controls=self:Row("Rack",46)
+        for i,key in {"Save","Recall"} do
+            button(controls,key,i==1 and "STORE BUILD" or "SWAP BUILDS",UDim2.new((i-1)*.5,5,0,4),UDim2.new(.5,-10,0,38),teal)
+                .Activated:Connect(function()self.action("Yard",key)end)
+        end
     end
     local tools=self:Row("PartGroups",61)
     for i,slot in ipairs(Config.Slots) do
@@ -509,6 +688,7 @@ function UI:RenderGarage()
         make("UITextSizeConstraint",label,{MinTextSize=6,MaxTextSize=9})
         tab.Activated:Connect(function()
             self.slot=slot
+            self.tryPart=nil
             self.stamp=""
             self:Render(true)
             self.sound("Ui",.12)
@@ -517,21 +697,43 @@ function UI:RenderGarage()
     for _,part in ipairs(Config.Parts[self.slot]) do
         local equipped=d.equipped[self.slot]==part.id
         local owned=d.owned[part.id]
-        local row=self:Row(part.id,75,equipped and slateLight or slate)
+        local offer=part.gold and Config.Shop[part.id]
+        local checkout=offer and offer.id>0 and d.shop and not owned
+        local row=self:Row(part.id,checkout and 118 or 75,equipped and slateLight or slate)
+        local test=button(row,"Inspect","",UDim2.fromOffset(4,6),UDim2.new(1,-99,0,62),slateLight)
+        test.BackgroundTransparency=1
+        test.Activated:Connect(function()
+            self.tryPart=self.tryPart~=part.id and part.id or nil
+            self:Render(true)
+        end)
+        if checkout then
+            button(row,"Robux","BUY WITH ROBUX  ·  VIEW PRICE",UDim2.fromOffset(7,75),UDim2.new(1,-14,0,36),teal)
+                .Activated:Connect(function() self.action("BuyPass",part.id) end)
+        end
         local title,detail=self:Copy(row,part.name,part.note)
-        picture(row,part.slot,UDim2.fromOffset(4,7),UDim2.fromOffset(49,54),part.tint or part.glow)
+        if part.gold then
+            local sample=table.clone(d.equipped)
+            sample.Frame=part.id
+            artView(row,sample,UDim2.fromOffset(3,3),UDim2.fromOffset(49,48))
+        else
+            picture(row,part.slot,UDim2.fromOffset(4,3),UDim2.fromOffset(49,48),part.tint or part.glow)
+        end
+        text(row,trial==part and "UNDO" or "VIEW",UDim2.fromOffset(3,52),UDim2.fromOffset(49,17),10,true,teal,center)
+        test.ZIndex=4
         title.Position=UDim2.fromOffset(55,5)
         title.Size=UDim2.new(1,-147,0,22)
         detail.Position=UDim2.fromOffset(55,28)
         detail.Size=UDim2.new(1,-150,0,40)
-        local caption=equipped and "EQUIPPED" or owned and "EQUIP" or part.crate and "CRATE" or part.premium and "GOLD CRATE" or part.pass and "SHOP" or fmt(part.cost).." SCRAP"
-        local ok=owned or (part.cost and d.scrap>=part.cost)
+        local caption=equipped and "EQUIPPED" or owned and "EQUIP" or part.crate and "CRATE" or part.premium and "GOLD CRATE" or part.gold and fmt(part.gold).." GOLD" or part.pass and "SHOP" or fmt(part.cost).." SCRAP"
+        local ok=owned or (part.gold and d.goldCoins>=part.gold) or (part.cost and d.scrap>=part.cost)
         local item=button(row,"Part"..part.id,caption,UDim2.new(1,-88,0,18),UDim2.fromOffset(80,38),
             equipped and teal or ok and amber or slateLight,equipped and ink or ok and ink or paper)
         if not equipped then
             item.Activated:Connect(function()
+                self.tryPart=nil
                 if owned then self.action("Equip",self.slot,part.id)
                 elseif part.crate or part.premium then self.goldTab=part.premium;self:Show("Crates")
+                elseif part.gold then self.action("Buy","Frame",part.id)
                 elseif part.pass then self:Show("Shop")
                 else self.action("Buy",self.slot,part.id) end
             end)
@@ -669,6 +871,7 @@ function UI:Signature()
             table.insert(s,tostring(build.misses))
         end
     elseif page=="Garage" then
+        table.insert(s,tostring(d.goldCoins))
         table.insert(s,self.slot)
         table.insert(s,tostring(d.scrap))
         for _,slot in ipairs(Config.Slots) do table.insert(s,d.equipped[slot]) end
@@ -687,6 +890,7 @@ function UI:Render(newPage)
     if not self.page or self.data.status~="Ready" then return end
     local stamp=self:Signature()
     if stamp==self.stamp and not newPage then return end
+    self.pendingBuy=nil
     self.stamp=stamp
     local old=newPage and Vector2.zero or self.scroll.CanvasPosition
     for _,child in ipairs(self.scroll:GetChildren()) do
@@ -700,7 +904,8 @@ function UI:Render(newPage)
     elseif self.page=="Build" or self.page=="Built" then self:RenderBuild()
     elseif self.page=="Garage" then self:RenderGarage()
     elseif self.page=="Crates" then self:RenderCrates()
-    elseif self.page=="Shop" then self:RenderShop() end
+    elseif self.page=="Shop" then self:RenderShop()
+    else self:RenderYard() end
     self.scroll.CanvasPosition=old
 end
 
@@ -737,12 +942,17 @@ function UI:Reveal(info)
 end
 
 function UI:Apply(data,message,screen,reveal)
+    local oldRoom=self.data.room
     self.data=data or self.data
+    if oldRoom~=self.data.room then self:Close() end
+    if self.page=="Mack" or self.page=="Jobs" or self.page=="Parts" then self.stamp="" end
     if message then self:Notice(message) end
     if self.data.status~="Ready" then
         self.guideText.Text=self.data.status=="Unavailable" and "Loading your garage. Rejoin if it stays unavailable." or "Opening your garage…"
         return
     end
+    self.guideText.Text="Upgrade at Bolt Bay Customs or try Scrap Sprint behind spawn."
+    self.brandGold.Text=fmt(self.data.goldCoins).." GOLD"
     self.scrap.Text=fmt(self.data.scrap)
     self.tickets.Text=fmt(self.data.tickets)
     local running=self.data.race~=nil
@@ -759,7 +969,7 @@ function UI:Apply(data,message,screen,reveal)
         if self.data.result then self:ShowResults(self.data.result)
         else self.result.Visible=false;self.resultStamp=nil end
         self:UpdateBay(self.data.bay)
-        if screen then self:Show(screen) else self:Render(false) end
+        if screen and screen~=self.page then self:Show(screen) else self:Render(false) end
     end
     if reveal then self:Reveal(reveal) end
     self:Layout()
@@ -786,6 +996,15 @@ function UI:RaceFrame(race,t)
     self.raceTip.Visible=race.state=="Running" and not race.hunt and (race.wrong or race.offroad or race.finished or race.airborne)
     self.raceTipText.Text=race.finished and "FINISHED  ·  WAITING FOR THE GRID" or race.wrong and "WRONG WAY" or race.offroad and "OFF ROAD"
         or "AIRBORNE!"
+    if race.hunt then
+        self.raceTrack.Text=race.wrong and "TURN AROUND" or race.modCount==0 and "FOLLOW THE MINT LINE" or "DRIVE OVER PARTS"
+        self.raceScrap.Text=(" +%d GOLD"):format(race.modCount*4)
+    end
+    if race.mode=="Rival" then
+        for _,r in race.drivers do
+            if r.bot then self.raceTrack.Text=string.upper(r.name) end
+        end
+    end
     local pre=math.ceil(race.go-t)
     self.count.Visible=(race.state=="Grid" or (t-race.go<.74 and race.state=="Running")) and not race.finished
     self.countWord.Text=pre>0 and tostring(math.min(3,pre)) or "GO!"
@@ -796,14 +1015,50 @@ function UI:RaceFrame(race,t)
     self.controlHint.Text=onPad and "R2 GAS   /   STICK STEER   /   R1 DRIFT   /   X BOOST"
         or "WASD DRIVE   /   SPACE DRIFT   /   SHIFT BOOST"
     self.exit.Visible=race.state~="Results"
+    if race.mode=="Derby" or race.mode=="Drag" then
+        self.mapBox.Visible=false
+        local derby=race.mode=="Derby"
+        self.placeLabel.Text=derby and tostring(race.hp) or tostring(math.max(0,math.ceil(600-race.distance)))
+        self.placeCaption.Text=derby and "ARMOR" or "STUDS LEFT"
+        self.raceLap.Text=derby and "SURVIVE" or "BOOST TO WIN"
+        if derby then self.raceTime.Text=math.clamp(math.ceil(90+race.go-t),0,90).."s" end
+        if derby then
+            local opponents=0
+            for _,r in race.drivers do if r.bot and not r.dropped then opponents+=1 end end
+            self.raceScrap.Text=opponents.." RIVALS"
+        else
+            for _,r in race.drivers do
+                if r.bot then self.raceScrap.Text=("%+d STUDS"):format(math.floor(race.distance-r.delta)) end
+            end
+        end
+        self.raceHud.ResetKart.Visible=false
+        return
+    end
+    self.raceHud.ResetKart.Visible=true
     self.mapBox.Visible=race.state~="Results"
-    if self.mapKey~=race.key then
+    if self.mapKey~=race.key or self.mapSession~=race.id then
+        self.mapSession=race.id
         self.mapKey=race.key
         self.mapBox:ClearAllChildren()
         round(self.mapBox,12,edge)
         local route=Track.Get(race.key)
         self.map,self.coord=trackMap(self.mapBox,route,route.data.color,UDim2.fromOffset(6,6),UDim2.fromOffset(97,97))
         self.dots={}
+    end
+    if race.hunt then
+        for i,mod in ipairs(race.finds) do
+            local key="find"..i
+            if not self.dots[key] then
+                local point=self.coord(Track.At(Track.Get("Hunt"),mod.distance,mod.lane))
+                local dot=make("Frame",self.map,{
+                    AnchorPoint=Vector2.new(.5,.5),Size=UDim2.fromOffset(5,5),
+                    BackgroundColor3=teal,BorderSizePixel=0,Rotation=45,ZIndex=2,
+                })
+                self.dots[key]=dot
+                dot.Position=UDim2.fromScale(point.X,point.Y)
+            end
+            self.dots[key].Visible=not race.mods[i]
+        end
     end
     if self.map and self.coord then
         local route=Track.Get(race.key)
@@ -825,8 +1080,16 @@ function UI:RaceFrame(race,t)
 end
 
 function UI:Frame(t)
+    local d=self.data
+    self.nav.Visible=d.status=="Ready" and not self.page and not d.race and not d.returning and not d.bay and not self.result.Visible and not self.reveal
+    self.navButtons[1].Text=d.room and "EXIT TO LOBBY" or "MY GARAGE"
+    self.navButtons[6].Text=d.room=="Garage" and "TUNE KART" or "TUTORIAL"
+    for i=2,6 do self.navButtons[i].Visible=d.room~="Dig" end
+    if d.room=="Dig" then
+        self.guideText.Text=("%ds   /   %d piles left   •   Hold Dig near a pile. Follow the mint line."):format(math.max(0,math.ceil(d.deadline-t)),d.left)
+    elseif d.room=="Garage" then self.guideText.Text="Your private bay   /   Tune Kart to install parts • Mack for upgrades" end
     if self.toast.Visible and os.clock()>(self.toastAt or 0) then self.toast.Visible=false end
-    if self.preview and self.preview.Parent then self.preview:PivotTo(CFrame.Angles(0,t*.43,0)) end
+    if self.preview and self.preview.Parent then self.preview:PivotTo(CFrame.Angles(0,self.angle or t*.43,0)) end
     if self.revealModel and self.revealModel.Parent then self.revealModel:PivotTo(CFrame.Angles(0,t*.82,0)) end
     if self.needle and self.needle.Parent and self.data.build then
         self.needle.Position=UDim2.new(Config.BuildNeedle(t-self.data.build.clock),0,0,-2)
@@ -835,8 +1098,9 @@ function UI:Frame(t)
     if race then self:RaceFrame(race,t) end
     local char=self.player.Character
     local avatarRoot=char and char:FindFirstChild("HumanoidRootPart")
-    self.recover.Visible=self.data.status=="Ready" and not race and not self.data.returning and not self.data.bay and
-        not self.result.Visible and avatarRoot~=nil and (avatarRoot.Position-Config.LobbySpawn).Magnitude>150
+    self.recover.Visible=self.data.status=="Ready" and not self.data.room and not race and not self.data.returning and not self.data.bay and
+        not self.result.Visible and avatarRoot~=nil and (avatarRoot.Position-Config.LobbySpawn).Magnitude>110
 end
 
 return UI
+

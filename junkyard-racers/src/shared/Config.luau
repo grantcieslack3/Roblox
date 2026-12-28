@@ -34,9 +34,21 @@ Config.Tracks = require(script.Parent.TracksData)
 
 Config.Slots = {"Frame", "Engine", "Tires", "Paint", "Trail"}
 Config.Starter = {Frame="Lunchbox", Engine="Salvaged", Tires="RoadGrip", Paint="Apricot", Trail="None"}
-Config.HuntStarter = {Frame="Bare", Engine="Mower", Tires="Spare", Paint="Rust", Trail="None"}
+-- Hunt finds add to the existing equipment for one race.
+Config.FindBonus={
+    RoadGrip={"Grip tires","offroad",.05,"Grip"},
+    Rattle={"Starter motor","accel",2,"Launch"},
+    Lunchbox={"Light chassis","accel",2,"Launch"},
+    MudLugs={"Mud tires","offroad",.06,"Grip"},
+    RollCage={"Brace kit","steer",.08,"Steering"},
+    Steam={"Twin pipes","drift",.12,"Drift charge"},
+    Overdrive={"Blower motor","speed",3,"Speed"},
+    StreetRod={"Aero chassis","speed",2,"Speed"},
+}
 Config.Parts = {
     Frame = {
+        {id="TowDog",name="Tow Dog",note="Reinforced cage and floodlights",gold=120,pass="TowDog",speed=2,steer=.12,accel=4},
+        {id="Furnace",name="Furnace GT",note="Long hood and a twin wing",gold=240,pass="Furnace",speed=6,steer=.04,accel=3},
         {id="Lunchbox", name="Lunchbox", note="A compact, rounded kart with balanced handling.", cost=0, speed=0, steer=0, accel=0},
         {id="RollCage", name="Roll Cage", note="Sharper steering and a chunky off-road silhouette.", cost=160, speed=-3, steer=.19, accel=2},
         {id="StreetRod", name="Street Rod", note="Long nose, higher top speed, wider turns.", cost=320, speed=5, steer=-.13, accel=-2},
@@ -109,6 +121,7 @@ Config.Crate = {
 
 Config.ShopOrder = {"Foundry", "Ember"}
 Config.Shop = {
+    TowDog={id=0}, Furnace={id=0},
     Foundry={id=0, name="Foundry Finish", description="Foundry Gold paint and Molten Trail. Cosmetic. Permanent."},
     Ember={id=0, name="Ember Finish", description="Ember Chrome paint and Ember Flare trail. Cosmetic. Permanent."},
 }
@@ -128,13 +141,66 @@ function Config.Tune(loadout)
     local f=Config.ById[loadout.Frame] or Config.ById.Lunchbox
     local e=Config.ById[loadout.Engine] or Config.ById.Salvaged
     local t=Config.ById[loadout.Tires] or Config.ById.RoadGrip
-    return {
+    local stats={
         speed=69+(f.speed or 0)+(e.speed or 0),
         accel=38+(f.accel or 0)+(e.accel or 0),
         steer=1.95+(f.steer or 0)+(t.steer or 0),
         offroad=.55+(t.offroad or 0),
         drift=1+(t.drift or 0),
     }
+    for id in pairs(loadout.finds or {}) do
+        local bonus=Config.FindBonus[id]
+        stats[bonus[2]]+=bonus[3]
+    end
+    for id,grade in pairs(loadout.mounts or {}) do
+        local bonus=Config.FindBonus[id]
+        stats[bonus[2]]+=bonus[3]*(1+.25*(grade-1))
+    end
+    return stats
 end
 
+Config.Grades={"Common","Uncommon","Rare","Epic","Legendary","Mythic","Secret"}
+Config.Salvage={"RoadGrip","Lunchbox","Rattle","MudLugs","RollCage","Steam","Overdrive","StreetRod"}
+Config.Rivals={
+    {"Mabel","Breaker Crew Chief","Dustbowl","RollCage","Mint",.69,35},
+    {"Axel","Scrap Junkie","Neon","StreetRod","Rust",.79,65},
+    {"Nia","Salvage Engineer","Floodgate","TowDog","Sky",.88,105},
+    {"Bruno","Scrap Titan","Dustbowl","Furnace","Foundry",.97,180},
+}
+-- key, display name, gold, scrap, suggested pass price, benefit
+Config.Stock={
+    {"Slot2","Second mount",650,7000,149,"Fit a second recovered part."},
+    {"Slot3","Third mount",1400,15000,299,"Fit a third part after buying the second mount."},
+    {"Steel","Rail steel shovel",80,800,0,"Dig in 2 seconds instead of 3."},
+    {"Auger","Power spade",320,3600,0,"Clear a pile in one second."},
+    {"Detector","Metal detector",2200,24000,499,"Read the part and rarity or see EMPTY before digging."},
+    {"Lift","Hydraulic lift",180,1950,0,"Raise your car and add a service bay."},
+    {"Signs","Neon & wall kit",240,2600,199,"Mint tube lighting, wall art and checkered flags."},
+    {"Plate","Personal plate",90,900,49,"Stamp your Roblox username on your rear bumper."},
+    {"Rack","Extra storage",260,2700,149,"Display a second saved build in your garage."},
+    {"Club","Salvage VIP",495,5200,299,"Gold trim and a VIP crest on your car."},
+    {"Fleet","Wrecker collection",750,8500,399,"Unlock Tow Dog and Furnace GT together."},
+    {"Deluxe","Foundry loft",950,10500,499,"A copper canopy, engine display and trophy gallery."},
+}
+-- Use distinct Roblox game pass IDs from this experience. Prices are set in Creator Dashboard.
+Config.PassIds={
+    Slot2=0, Slot3=0, Detector=0, Signs=0, Plate=0, Rack=0, Club=0, Fleet=0, Deluxe=0,
+}
+Config.Goods={}
+for _,item in ipairs(Config.Stock) do
+    Config.Goods[item[1]]=item
+    if item[5]>0 then Config.Shop[item[1]]={id=Config.PassIds[item[1]] or 0} end
+end
+function Config.Owns(d,key)
+    return d.upgrades[key] or (d.passes and d.passes[key]) or false
+end
+function Config.Capacity(d)
+    return Config.Owns(d,"Slot2") and (Config.Owns(d,"Slot3") and 3 or 2) or 1
+end
+function Config.Roll(n)
+    for i,limit in ipairs({440,700,860,945,985,998,1000}) do
+        if n<=limit then return i end
+    end
+end
 return Config
+

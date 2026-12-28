@@ -3,9 +3,9 @@ local MarketplaceService=game:GetService("MarketplaceService")
 local storage=game.ReplicatedStorage:WaitForChild("Junkyard")
 local Config=require(storage.Config)
 local Kart=require(storage.Kart)
-local Track=require(storage.Track)
 local Profiles=require(script.Parent.Profiles)
 local Matchmaker=require(script.Parent.Matchmaker)
+local Yard=require(script.Parent.Yard)
 local Race=require(script.Parent.Race)
 local action,stateEvent,drive,cue,getState=storage.Action,storage.State,storage.Drive,storage.Cue,storage.GetState
 local world=workspace:WaitForChild("JunkyardWorld")
@@ -27,13 +27,29 @@ require(script.Parent.TerrainBuilder).Build(workspace.Terrain)
 
 local function getDriver(player) return active[player] end
 
+local function benefits(driver)
+    local result=table.clone(driver.profile.data.upgrades)
+    for key,v in pairs(driver.entitled) do if v then result[key]=true end end
+    if result.Auger then result.Steel=true end
+    if (result.TowDog or driver.profile.data.owned.TowDog) and (result.Furnace or driver.profile.data.owned.Furnace) then result.Fleet=true end
+    if result.Fleet then result.TowDog,result.Furnace=true,true end
+    return result
+end
 local function effective(driver)
+    local data=driver.profile.data
+    local perks=benefits(driver)
     local chosen={}
     for _,slot in ipairs(Config.Slots) do
         local id=driver.profile.data.equipped[slot]
         local def=Config.ById[id]
-        chosen[slot]=def and (driver.profile.data.owned[id] or driver.profile.gold.owned[id] or (def.pass and driver.entitled[def.pass])) and id or Config.Starter[slot]
+        chosen[slot]=def and (driver.profile.data.owned[id] or driver.profile.gold.owned[id] or (def.pass and benefits(driver)[def.pass])) and id or Config.Starter[slot]
     end
+    chosen.mounts={}
+    for i,id in ipairs(data.mounts) do
+        if i<=Config.Capacity({upgrades=perks}) then chosen.mounts[id]=data.collection[id] end
+    end
+    chosen.plate=perks.Plate and driver.username or nil
+    chosen.vip=perks.Club
     return chosen
 end
 
@@ -42,12 +58,23 @@ local function reward(player,record,rank,finished)
     if not driver or record.reward then return nil end
     local data=driver.profile.data
     local earned,tickets,best,keys=0,0,nil,0
+    local gold=0
+    local session=record.session
     if finished then
+        gold=session.arena and 5 or 15
+        Yard.progress(data,"race")
+        if rank==1 then
+            Yard.progress(data,"win")
+            if session.stage and data.stage+1==session.stage then
+                data.stage+=1
+                gold+=Config.Rivals[session.stage][7]
+            end
+        end
+        data.goldCoins+=gold
         data.races+=1
         if rank==1 then
             data.wins+=1
-            data.salvageKeys+=1
-            keys=1
+            if not session.arena then data.salvageKeys+=1;keys=1 end
         end
         local lap
         for _,time in ipairs(record.splits) do if time>=3 and (not lap or time<lap) then lap=time end end
@@ -58,12 +85,13 @@ local function reward(player,record,rank,finished)
         end
         earned=math.max(75,162-(rank-1)*11)+record.bonus+(best and 16 or 0)
         tickets=rank==1 and 3 or 2
+        if session.arena then tickets=0;earned=rank==1 and 45 or 15 end
     elseif record.car.checkpoint>=4 then
         earned=24+math.floor(record.bonus*.5)
     end
     data.scrap+=earned
     data.tickets+=tickets
-    return {scrap=earned,tickets=tickets,salvageKeys=keys,best=best==true,splits=table.clone(record.splits),finish=finished}
+    return {gold=gold,scrap=earned,tickets=tickets,salvageKeys=keys,best=best==true,splits=table.clone(record.splits),finish=finished}
 end
 
 race=Race.new(activeModels,{
@@ -75,10 +103,12 @@ race=Race.new(activeModels,{
         if not driver then return end
         local count=record.modCount
         local total=#record.session.route.data.mods
+        local gold=count*4+(count==total and 8 or 0)
+        driver.profile.data.goldCoins+=gold
         local scrap=count*12+(count==total and 24 or 0)
         if count>0 then driver.huntKit=table.clone(record.loadout) end
         driver.profile.data.scrap+=scrap
-        return {scrap=scrap,count=count,total=total,kit=count>0 and table.clone(record.loadout) or nil}
+        return {gold=gold,scrap=scrap,count=count,total=total,kit=count>0 and table.clone(record.loadout) or nil}
     end,
     sync=function(player) if send then send(player) end end,
     cue=function(player,kind,...) cue:FireClient(player,kind,...) end,
@@ -90,6 +120,9 @@ race=Race.new(activeModels,{
             local message
             if not arrived then message="Use Return to Bolt Bay to try again."
             elseif not result then message="Back at Bolt Bay." end
+            local haul=driver.haul
+            driver.haul=nil
+            if haul and arrived then message=haul end
             send(player,message)
         end
     end,
@@ -102,23 +135,30 @@ end
 local function snapshot(player)
     local driver=active[player]
     if not driver then return {status=joining[player] and "Loading" or "Unavailable"} end
+    local perks=benefits(driver)
     local owned={}
     for id,flag in pairs(driver.profile.data.owned) do owned[id]=flag end
     for id,flag in pairs(driver.profile.gold.owned) do owned[id]=flag end
-    for _,id in ipairs(Config.ShopOrder) do
-        if driver.entitled[id] then
-            for _,slot in {"Paint","Trail"} do
+    for id in pairs(Config.Shop) do
+        if perks[id] then
+            for _,slot in {"Frame","Paint","Trail"} do
                 for _,part in ipairs(Config.Parts[slot]) do if part.pass==id then owned[part.id]=true end end
             end
         end
     end
     local d=driver.profile.data
+    Yard.progress(d)
+    local stats=player:FindFirstChild("leaderstats")
+    if stats then stats.Wins.Value=d.wins;stats.Digs.Value=d.dug;stats.Bosses.Value=d.stage end
+    local room=driver.room
     return {
-        status="Ready",scrap=d.scrap,tickets=d.tickets,salvageKeys=d.salvageKeys,goldKeys=driver.profile.gold.keys,
+        room=room and room.kind,deadline=room and room.deadline,left=room and room.left,
+        upgrades=perks,collection=d.collection,mounts=d.mounts,stage=d.stage,jobs=d.jobs,trained=d.trained,
+        status="Ready",goldCoins=d.goldCoins,scrap=d.scrap,tickets=d.tickets,salvageKeys=d.salvageKeys,goldKeys=driver.profile.gold.keys,
         goldProduct=Profiles.Live and driver.profile.available and Config.GoldKeyProduct or 0,races=d.races,wins=d.wins,crates=d.crates,lastTrack=d.lastTrack,
         equipped=effective(driver),owned=owned,bests=table.clone(d.bests),passes=table.clone(driver.entitled),
         shop=Profiles.Live and driver.profile.available==true,
-        bay=bays:Snapshot(player),race=race:Snapshot(player),result=driver.result,returning=race.returning[player]==true,
+        bay=bays:Snapshot(player),race=race:Snapshot(player),result=driver.result,returning=race.returning[player]~=nil,
         build=driver.build and {step=driver.build.step, target=driver.build.target, clock=driver.build.clock, misses=driver.build.misses, ready=driver.build.ready},
         assembled=d.assembled,kit=driver.huntKit,
     }
@@ -158,6 +198,15 @@ end
 
 local function buyPart(driver,slot,id)
     local def=Config.ById[id]
+    if def and def.gold and slot=="Frame" then
+        local d=driver.profile.data
+        if d.owned[id] or benefits(driver)[id] then return "Already owned." end
+        if d.goldCoins<def.gold then return ("Earn %d more Gold in Scrap Sprint or races."):format(def.gold-d.goldCoins) end
+        d.goldCoins-=def.gold
+        d.owned[id]=true
+        d.equipped.Frame=id
+        return def.name.." equipped."
+    end
     if not def or def.slot~=slot or not def.cost then return "This part is earned another way." end
     local d=driver.profile.data
     if d.owned[id] then return nil end
@@ -171,7 +220,7 @@ end
 local function equip(driver,slot,id)
     local def=Config.ById[id]
     local d=driver.profile.data
-    if not def or def.slot~=slot or (not d.owned[id] and not driver.profile.gold.owned[id] and not (def.pass and driver.entitled[def.pass])) then return "Unlock that part first." end
+    if not def or def.slot~=slot or (not d.owned[id] and not driver.profile.gold.owned[id] and not (def.pass and benefits(driver)[def.pass])) then return "Unlock that part first." end
     d.equipped[slot]=id
     return def.name.." equipped."
 end
@@ -241,6 +290,7 @@ MarketplaceService.ProcessReceipt=function(receipt)
     return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+local garage
 local function checkPass(player,key)
     local driver=active[player]
     local offer=Config.Shop[key]
@@ -248,6 +298,7 @@ local function checkPass(player,key)
     local ok,owns=pcall(MarketplaceService.UserOwnsGamePassAsync,MarketplaceService,player.UserId,offer.id)
     if ok and active[player]==driver then
         driver.entitled[key]=owns==true
+        if owns and driver.room and driver.room.kind=="Garage" then garage(player,driver) end
         send(player)
     end
 end
@@ -255,7 +306,8 @@ end
 local function passPurchase(player,driver,id)
     local offer=Config.Shop[id]
     if not offer or offer.id<=0 or not Profiles.Live or not driver.profile.available then return "This offer is unavailable in the demo." end
-    if driver.entitled[id] then return "You already own this finish." end
+    if benefits(driver)[id] or driver.profile.data.owned[id] then return "Already owned." end
+    if id=="Slot3" and not benefits(driver).Slot2 then return "Unlock mount two first." end
     local ok=pcall(MarketplaceService.PromptGamePassPurchase,MarketplaceService,player,offer.id)
     if not ok then return "Roblox could not open the purchase window." end
     return nil
@@ -268,6 +320,24 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player,asset,
     end
 end)
 
+local function openPage(player,page)
+    if readyForRace(player) and not bays.byPlayer[player] then
+        active[player].result=nil
+        send(player,nil,page)
+    end
+end
+Yard.lobby(openPage)
+garage=function(player,driver)
+    Yard.garage(player,driver,effective(driver),benefits(driver),openPage)
+end
+local function leaveRoom(player,driver)
+    local h=driver.room and driver.room.haul
+    if h then
+        driver.haul=("IRON HOLLOW   /   %d finds • %d upgrades   +%d Gold   +%d scrap"):format(h.found,h.better,h.gold,h.scrap)
+    end
+    Yard.clear(driver)
+    race:ReturnToYard(player)
+end
 local function cleanString(value,maximum)
     return type(value)=="string" and #value<=maximum
 end
@@ -287,7 +357,63 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
     if race.returning[player] then return end
     local message,tab,reveal,broadcast
     local data=driver.profile.data
-    if verb=="View" and cleanString(a,16) and ({Garage=true,Crates=true,Shop=true})[a] then
+    if driver.room and driver.room.kind=="Dig" and not (verb=="Yard" and a=="Home") then return end
+    if verb=="Yard" and not bays.byPlayer[player] then
+        driver.result=nil
+        driver.build=nil
+        local perks=benefits(driver)
+        local item=type(b)=="string" and Config.Goods[b]
+        local room=driver.room
+        if a=="Home" then
+            leaveRoom(player,driver)
+            return
+        elseif a=="Tour" then
+            data.trained=true
+            tab="Parts"
+        elseif a=="Personal" then
+            garage(player,driver)
+        elseif a=="Dig" then
+            Yard.dig(player,driver,effective(driver),perks,send)
+        elseif a=="Mount" and type(b)=="string" and data.collection[b] then
+            local index=table.find(data.mounts,b)
+            if index then table.remove(data.mounts,index)
+            elseif #data.mounts<Config.Capacity({upgrades=perks}) then table.insert(data.mounts,b)
+            else message="Remove a part or visit Mack for another mount." end
+            tab="Parts"
+        elseif (a=="Gold" or a=="Scrap") and item then
+            local money=a=="Gold" and "goldCoins" or "scrap"
+            local price=a=="Gold" and item[3] or item[4]
+            if perks[b] then message="Already installed."
+            elseif b=="Slot3" and not perks.Slot2 then message="Unlock the second mount first."
+            elseif data[money]<price then message="Need "..(price-data[money]).." more "..a
+            else
+                data[money]-=price
+                data.upgrades[b]=true
+                message=item[2].." installed."
+            end
+            tab="Mack"
+        elseif a=="Lights" and perks.Signs then
+            data.dim=not data.dim
+            message=data.dim and "Bare steel walls." or "Neon wall kit enabled."
+        elseif a=="Save" and perks.Rack then
+            data.saved=table.clone(data.equipped)
+            message="Build stored on the rack."
+        elseif a=="Recall" and perks.Rack and not data.saved then
+            message="Store a build before swapping."
+        elseif a=="Recall" and perks.Rack and data.saved then
+            data.equipped,data.saved=data.saved,data.equipped
+            message="Swapped builds."
+        elseif a=="Rival" or a=="Drag" or a=="Derby" then
+            local stage=a=="Rival" and math.min(data.stage+1,#Config.Rivals) or nil
+            local key=stage and Config.Rivals[stage][3] or "Dustbowl"
+            Yard.clear(driver)
+            if race:Start({player},key,a,stage) then driver.huntKit=nil end
+            return
+        end
+        if driver.room==room and room and room.kind=="Garage" and (a=="Mount" or a=="Gold" or a=="Scrap" or a=="Save" or a=="Recall" or a=="Lights") then
+            garage(player,driver)
+        end
+    elseif verb=="View" and cleanString(a,16) and ({Garage=true,Crates=true,Shop=true})[a] then
         driver.result=nil
         tab=a
     elseif verb=="StartBay" then
@@ -301,7 +427,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
     elseif verb=="BackToLobby" then
         driver.result=nil
         local _,_,root=character(player)
-        if not bays.byPlayer[player] and (not root or (root.Position-Config.LobbySpawn).Magnitude>150) then
+        if not bays.byPlayer[player] and (not root or (root.Position-Config.LobbySpawn).Magnitude>20) then
             race:ReturnToYard(player)
         end
     elseif verb=="KeepGarageKart" then
@@ -316,7 +442,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
             driver.result=nil
             race:Start({player},"Hunt")
         else
-            message="Use the Scrap Hunt gate in Bolt Bay."
+            message="Use the Scrap Sprint gate in Bolt Bay."
         end
     elseif verb=="BuildPart" or verb=="Tighten" then
         local build=driver.build
@@ -377,6 +503,7 @@ action.OnServerEvent:Connect(function(player,verb,a,b)
     elseif verb=="BuyPass" and cleanString(a,25) then
         message=passPurchase(player,driver,a)
     end
+    if driver.room and driver.room.kind=="Garage" and (verb=="Equip" or verb=="Buy") then garage(player,driver) end
     send(player,message,tab,reveal)
     if broadcast then resyncLobby() end
 end)
@@ -386,9 +513,9 @@ drive.OnServerEvent:Connect(function(player,throttle,steer,drift,boost)
 end)
 
 local promptNames={
-    Hunt={"Start a scrap hunt","Scrap Hunt Gate"},
+    Hunt={"Start Scrap Sprint","Scrap Sprint Gate"},
     Build={"Build a kart","Yellow Lift"},
-    Garage={"Change parts","Parts Wall"},
+    Garage={"Inspect & upgrade","Bolt Bay Customs"},
     Crates={"Open a crate","Salvage Container"},
     Shop={"Preview paints","Paint Booth"},
 }
@@ -413,43 +540,6 @@ for _,anchor in ipairs(stations:GetChildren()) do
     end)
 end
 
-local function layHuntPickups()
-    local route=Track.Get("Hunt")
-    local scene=world.Tracks.Hunt.ScrapMarkers
-    for i,mod in ipairs(route.data.mods) do
-        local definition=Config.ById[mod.id]
-        local color=Config.PartColors[definition.slot]
-        local position,direction=Track.At(route,mod.fraction,mod.lane)
-        local pedestal=Instance.new("Part")
-        pedestal.Name="Mod "..i
-        pedestal.Size=Vector3.new(.15,7.4,7.4)
-        pedestal.Shape=Enum.PartType.Cylinder
-        pedestal.CFrame=CFrame.new(position+Vector3.new(0,.31,0))*CFrame.Angles(0,0,math.pi/2)
-        pedestal.Color,pedestal.Material=color,Enum.Material.Metal
-        pedestal.CanCollide,pedestal.CanQuery,pedestal.CanTouch,pedestal.Anchored=false,false,false,true
-        local model=Kart.Picture(definition.slot,pedestal,color)
-        model:ScaleTo(1.92)
-        local at=position+Vector3.new(0,3.42,0)
-        model:PivotTo(CFrame.lookAt(at,at+direction)*CFrame.Angles(0,.75,0))
-        local sign=Instance.new("BillboardGui")
-        sign.Name="Part sign"
-        sign.Size,sign.StudsOffsetWorldSpace=UDim2.fromOffset(160,39),Vector3.new(0,6.3,0)
-        sign.AlwaysOnTop,sign.MaxDistance=true,105
-        sign.Parent=pedestal
-        local label=Instance.new("TextLabel")
-        label.Size, label.BackgroundColor3=UDim2.fromScale(1,1),Color3.fromRGB(55,41,31)
-        label.TextColor3,label.Font,label.TextScaled=color,Enum.Font.GothamBold,true
-        label.Text=definition.name
-        label.Parent=sign
-        local corners=Instance.new("UICorner")
-        corners.CornerRadius=UDim.new(0,8)
-        corners.Parent=label
-        pedestal.Parent=scene
-    end
-end
-
-layHuntPickups()
-
 for _,place in ipairs(lobby.Displays:GetChildren()) do
     local variant=place.Name=="VoltDisplay"
     local equipment={Frame=variant and "RollCage" or "Lunchbox",Engine=variant and "Rattle" or "Salvaged",
@@ -469,17 +559,22 @@ local function load(player)
         return
     end
     player.RespawnLocation=lobbySpawn
-    local driver={profile=profile,entitled={}}
+    local driver={profile=profile,entitled={},username=player.Name}
+    local stats=Instance.new("Folder")
+    stats.Name="leaderstats"
+    for _,name in {"Wins","Digs","Bosses"} do Instance.new("IntValue",stats).Name=name end
+    stats.Parent=player
     active[player]=driver
     player.CharacterAdded:Connect(function(char)
         char:WaitForChild("HumanoidRootPart",8)
         if race.byPlayer[player] then race:Attach(player) end
     end)
     player.CharacterRemoving:Connect(function()
+        if driver.room then Yard.clear(driver);send(player) end
         if bays:Remove(player) then resyncLobby() end
     end)
-    for _,id in ipairs(Config.ShopOrder) do task.spawn(checkPass,player,id) end
-    send(player,"Welcome to Bolt Bay.")
+    for id in pairs(Config.Shop) do task.spawn(checkPass,player,id) end
+    send(player,"Welcome to Bolt Bay.",not profile.data.trained and "Tour" or nil)
     resyncLobby()
 end
 
@@ -491,6 +586,7 @@ Players.PlayerRemoving:Connect(function(player)
     local driver=active[player]
     active[player]=nil
     if driver then
+        Yard.clear(driver)
         driver.profile.closing=true
         if Profiles.Live then
             leaving+=1
@@ -513,6 +609,13 @@ task.spawn(function()
             local _,human,root=character(player)
             local position=human and human.Health>0 and root and root.Position or nil
             local ready=readyForRace(player)
+            if driver.room then
+                local room=driver.room
+                if (room.deadline and (now>=room.deadline or room.left==0)) or (position and (position-room.origin.Position).Magnitude>100) then
+                    leaveRoom(player,driver)
+                end
+                ready=false
+            end
             if ready and position and (position-Config.LobbySpawn).Magnitude>330 then
                 driver.strandedAt=driver.strandedAt or now
                 if now-driver.strandedAt>1.15 and now>=(driver.nextRecovery or 0) then
@@ -547,6 +650,7 @@ game:BindToClose(function()
     if not Profiles.Live then return end
     local pending=0
     for _,driver in pairs(active) do
+        Yard.clear(driver)
         driver.profile.closing=true
         pending+=1
         task.spawn(function() Profiles.Save(driver.profile,true);pending-=1 end)
@@ -554,3 +658,4 @@ game:BindToClose(function()
     local deadline=os.clock()+24
     while (pending>0 or leaving>0) and os.clock()<deadline do task.wait(.1) end
 end)
+
