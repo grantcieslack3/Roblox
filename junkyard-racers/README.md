@@ -1,4 +1,14 @@
-# Junkyard Racers • Signal Edition
+# Junkyard Racers
+
+## Ridge Edition
+
+**[Download Ridge Edition for Roblox Studio](https://github.com/grantcieslack3/Roblox/raw/refs/heads/main/junkyard-racers/Junkyard-Racers-Ridge.zip)** (8.4 MB)
+
+Extract the ZIP, open `Junkyard-Racers-Ridge.rbxlx` in Roblox Studio, and press **Play**. The rebuilt Bolt Bay lobby puts Tess and the Home Garage near spawn, with marked paths to eight race bays, drag racing, and demolition derby. Visit the First Pump at the waterworks.
+
+The Ridge archive contains the editable Studio place. The source and build instructions below cover Signal Edition.
+
+## Signal Edition
 
 **[Download Signal Edition for Roblox Studio](https://github.com/grantcieslack3/Roblox/raw/refs/heads/main/junkyard-racers/Junkyard-Racers-Signal.zip)** (3.2 MB)
 
